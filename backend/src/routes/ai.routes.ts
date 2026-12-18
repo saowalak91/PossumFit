@@ -40,7 +40,11 @@ async function resolveUserGeminiConfig(userId: string): Promise<{ apiKey: string
 }
 
 const textSchema = z.object({
-  text: z.string().min(2, 'กรุณากรอกรายละเอียดอาหาร').max(500),
+  text: z
+    .string()
+    .trim()
+    .min(2, 'กรุณากรอกรายละเอียดอาหาร')
+    .max(4000, 'ข้อความยาวเกินไป (สูงสุด 4,000 ตัวอักษร)'),
 });
 
 const chatSchema = z.object({

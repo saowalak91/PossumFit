@@ -72,6 +72,8 @@ export const FoodDiaryPage: React.FC = () => {
   // AI Text & Image
   const [aiText, setAiText] = useState('');
   const [aiResult, setAiResult] = useState<any | null>(null);
+  const [selectedAiIdx, setSelectedAiIdx] = useState<Set<number>>(new Set());
+  const [aiSaving, setAiSaving] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imageNote, setImageNote] = useState('');
@@ -214,18 +216,35 @@ export const FoodDiaryPage: React.FC = () => {
     loadDiary();
   };
 
+  const AI_TEXT_MAX = 4000;
+
+  // Text analysis returns { items: [...] }; image analysis returns a single item.
+  const aiItems: any[] = aiResult
+    ? Array.isArray(aiResult.items)
+      ? aiResult.items
+      : [aiResult]
+    : [];
+
   const handleAnalyzeText = async () => {
-    if (!aiText.trim()) return;
+    const text = aiText.trim();
+    if (!text) return;
+    if (text.length > AI_TEXT_MAX) {
+      setError(`ข้อความยาวเกินไป (สูงสุด ${AI_TEXT_MAX.toLocaleString()} ตัวอักษร)`);
+      return;
+    }
     setAiLoading(true);
     setError('');
+    setAiResult(null);
     try {
       const res = await apiRequest<{ analysis: any }>('/ai/analyze-text', {
         method: 'POST',
-        body: JSON.stringify({ text: aiText }),
+        body: JSON.stringify({ text }),
       });
       setAiResult(res.analysis);
+      const count = Array.isArray(res.analysis?.items) ? res.analysis.items.length : 1;
+      setSelectedAiIdx(new Set(Array.from({ length: count }, (_, i) => i)));
     } catch (err: any) {
-      setError(err.message);
+      setError(err.message || 'ไม่สามารถวิเคราะห์ข้อความได้ กรุณาลองใหม่');
     } finally {
       setAiLoading(false);
     }
@@ -284,6 +303,7 @@ export const FoodDiaryPage: React.FC = () => {
         body: fd,
       });
       setAiResult(res.analysis);
+      setSelectedAiIdx(new Set([0]));
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -292,30 +312,48 @@ export const FoodDiaryPage: React.FC = () => {
   };
 
   const handleSaveAiResult = async () => {
-    if (!aiResult) return;
-    await apiRequest('/diary', {
-      method: 'POST',
-      body: JSON.stringify({
-        logDate: date,
-        mealType: activeMeal,
-        foodName: aiResult.foodName,
-        portionSize: aiResult.portionSize || '1 หน่วยบริโภค',
-        servings: 1,
-        weightG: aiResult.estimatedWeightG || 100,
-        calories: aiResult.calories || 0,
-        carbsG: aiResult.carbsG || 0,
-        proteinG: aiResult.proteinG || 0,
-        fatG: aiResult.fatG || 0,
-        fiberG: aiResult.fiberG || 0,
-        sugarG: aiResult.sugarG || 0,
-        sodiumMg: aiResult.sodiumMg || 0,
-        dataSource: 'ai',
-        confidenceLevel: aiResult.confidenceLevel || 'medium',
-        aiMetadata: aiResult,
-      }),
-    });
-    setModalOpen(false);
-    loadDiary();
+    const toSave = aiItems.filter((_, i) => selectedAiIdx.has(i));
+    if (toSave.length === 0) {
+      setError('กรุณาเลือกอย่างน้อย 1 รายการเพื่อบันทึก');
+      return;
+    }
+    setAiSaving(true);
+    setError('');
+    try {
+      for (const item of toSave) {
+        await apiRequest('/diary', {
+          method: 'POST',
+          body: JSON.stringify({
+            logDate: date,
+            mealType: activeMeal,
+            foodName: String(item.foodName || 'อาหารจาก AI').slice(0, 255),
+            portionSize: String(item.portionSize || '1 หน่วยบริโภค').slice(0, 100),
+            servings: 1,
+            weightG: Number(item.estimatedWeightG) || 100,
+            calories: Number(item.calories) || 0,
+            carbsG: Number(item.carbsG) || 0,
+            proteinG: Number(item.proteinG) || 0,
+            fatG: Number(item.fatG) || 0,
+            fiberG: Number(item.fiberG) || 0,
+            sugarG: Number(item.sugarG) || 0,
+            sodiumMg: Number(item.sodiumMg) || 0,
+            dataSource: 'ai',
+            confidenceLevel: ['high', 'medium', 'low'].includes(item.confidenceLevel)
+              ? item.confidenceLevel
+              : 'medium',
+            aiMetadata: item,
+          }),
+        });
+      }
+      setModalOpen(false);
+      setAiResult(null);
+      setAiText('');
+      loadDiary();
+    } catch (err: any) {
+      setError(err.message || 'บันทึกไม่สำเร็จ');
+    } finally {
+      setAiSaving(false);
+    }
   };
 
   const handleDeleteLog = async (id: string) => {
@@ -731,19 +769,37 @@ export const FoodDiaryPage: React.FC = () => {
             {modalTab === 'ai_text' && (
               <div className="space-y-3">
                 <textarea
-                  rows={2}
+                  rows={6}
+                  maxLength={AI_TEXT_MAX}
                   value={aiText}
                   onChange={(e) => setAiText(e.target.value)}
-                  placeholder='พิมพ์อาหารที่กิน เช่น "ข้าวกะเพราไก่ไข่ดาว 1 จาน ข้าวน้อย"'
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                  onKeyDown={(e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') handleAnalyzeText();
+                  }}
+                  placeholder={
+                    'พิมพ์ได้หลายรายการพร้อมกัน เช่น\n' +
+                    'ข้าวกะเพราไก่ไข่ดาว 1 จาน ข้าวน้อย\n' +
+                    'ชาเย็นหวานน้อย 1 แก้ว\n' +
+                    'กล้วยหอม 1 ลูก, ไข่ต้ม 2 ฟอง'
+                  }
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm leading-relaxed resize-y min-h-[120px]"
                 />
-                <button
-                  onClick={handleAnalyzeText}
-                  disabled={aiLoading}
-                  className="px-4 py-2 rounded-xl bg-purple-600 text-white text-sm font-semibold disabled:opacity-50"
-                >
-                  {aiLoading ? 'กำลังวิเคราะห์ด้วย Gemini...' : 'วิเคราะห์ด้วย AI'}
-                </button>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={`text-xs ${
+                      aiText.length > AI_TEXT_MAX * 0.9 ? 'text-amber-600' : 'text-slate-400'
+                    }`}
+                  >
+                    {aiText.length.toLocaleString()} / {AI_TEXT_MAX.toLocaleString()} ตัวอักษร • Ctrl+Enter เพื่อวิเคราะห์
+                  </span>
+                  <button
+                    onClick={handleAnalyzeText}
+                    disabled={aiLoading || !aiText.trim()}
+                    className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold disabled:opacity-50 transition"
+                  >
+                    {aiLoading ? 'กำลังวิเคราะห์ด้วย Gemini...' : 'วิเคราะห์ด้วย AI'}
+                  </button>
+                </div>
               </div>
             )}
 
@@ -775,33 +831,106 @@ export const FoodDiaryPage: React.FC = () => {
               </div>
             )}
 
-            {/* Shared AI Result Preview */}
-            {aiResult && (
-              <div className="p-4 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 space-y-2 text-sm">
-                <div className="flex justify-between font-bold">
-                  <span>{aiResult.foodName} ({aiResult.portionSize})</span>
-                  <span>{aiResult.calories} kcal</span>
+            {/* Shared AI Result Preview (supports multiple items) */}
+            {aiItems.length > 0 && (
+              <div className="p-4 rounded-xl bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 space-y-3 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-purple-800 dark:text-purple-200">
+                    AI พบ {aiItems.length} รายการ
+                  </span>
+                  {aiItems.length > 1 && (
+                    <button
+                      onClick={() =>
+                        setSelectedAiIdx(
+                          selectedAiIdx.size === aiItems.length
+                            ? new Set()
+                            : new Set(aiItems.map((_, i) => i))
+                        )
+                      }
+                      className="text-xs text-purple-700 dark:text-purple-300 underline"
+                    >
+                      {selectedAiIdx.size === aiItems.length ? 'ยกเลิกทั้งหมด' : 'เลือกทั้งหมด'}
+                    </button>
+                  )}
                 </div>
-                <div className="text-xs text-slate-600 dark:text-slate-300">
-                  น้ำหนักประมาณ {aiResult.estimatedWeightG} g • C: {aiResult.carbsG}g | P:{' '}
-                  {aiResult.proteinG}g | F: {aiResult.fatG}g | Fiber: {aiResult.fiberG}g | Sodium:{' '}
-                  {aiResult.sodiumMg}mg
+
+                {aiResult?.summary && (
+                  <p className="text-xs text-slate-600 dark:text-slate-300">{aiResult.summary}</p>
+                )}
+
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                  {aiItems.map((item, idx) => {
+                    const checked = selectedAiIdx.has(idx);
+                    return (
+                      <label
+                        key={idx}
+                        className={`flex gap-3 p-3 rounded-xl border cursor-pointer transition ${
+                          checked
+                            ? 'bg-white dark:bg-slate-900 border-purple-300 dark:border-purple-700'
+                            : 'bg-white/50 dark:bg-slate-900/40 border-transparent opacity-60'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            const next = new Set(selectedAiIdx);
+                            if (next.has(idx)) next.delete(idx);
+                            else next.add(idx);
+                            setSelectedAiIdx(next);
+                          }}
+                          className="mt-1 accent-purple-600"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex justify-between gap-2 font-semibold">
+                            <span className="truncate">
+                              {item.foodName}{' '}
+                              <span className="font-normal text-slate-500">({item.portionSize})</span>
+                            </span>
+                            <span className="shrink-0">{Math.round(item.calories || 0)} kcal</span>
+                          </div>
+                          <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                            ~{item.estimatedWeightG} g • C {item.carbsG}g • P {item.proteinG}g • F {item.fatG}g •
+                            Fiber {item.fiberG}g • Na {item.sodiumMg}mg
+                          </div>
+                          {item.marginOfError && (
+                            <div className="text-[11px] text-purple-700 dark:text-purple-300 mt-0.5">
+                              ความคลาดเคลื่อน {item.marginOfError} • ความเชื่อมั่น {item.confidenceLevel}
+                            </div>
+                          )}
+                          {item.clarificationQuestion && (
+                            <div className="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5">
+                              AI สอบถามเพิ่มเติม: {item.clarificationQuestion}
+                            </div>
+                          )}
+                        </div>
+                      </label>
+                    );
+                  })}
                 </div>
-                {aiResult.marginOfError && (
-                  <div className="text-xs text-purple-700 dark:text-purple-300">
-                    ความคลาดเคลื่อน: {aiResult.marginOfError} (ความเชื่อมั่น: {aiResult.confidenceLevel})
+
+                {aiItems.length > 1 && (
+                  <div className="flex justify-between text-xs font-semibold pt-2 border-t border-purple-200 dark:border-purple-800">
+                    <span>รวมที่เลือก ({selectedAiIdx.size} รายการ)</span>
+                    <span>
+                      {Math.round(
+                        aiItems
+                          .filter((_, i) => selectedAiIdx.has(i))
+                          .reduce((s, it) => s + (Number(it.calories) || 0), 0)
+                      ).toLocaleString()}{' '}
+                      kcal
+                    </span>
                   </div>
                 )}
-                {aiResult.clarificationQuestion && (
-                  <div className="text-xs text-amber-700 dark:text-amber-300">
-                    AI สอบถามเพิ่มเติม: {aiResult.clarificationQuestion}
-                  </div>
-                )}
+
                 <button
                   onClick={handleSaveAiResult}
-                  className="w-full py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold mt-2"
+                  disabled={aiSaving || selectedAiIdx.size === 0}
+                  className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-50 transition"
                 >
-                  บันทึกลง Food Diary
+                  {aiSaving
+                    ? 'กำลังบันทึก...'
+                    : `บันทึก ${selectedAiIdx.size} รายการลง Food Diary`}
                 </button>
               </div>
             )}

@@ -17,6 +17,20 @@ export interface TextFoodAnalysis {
   confidenceLevel: 'high' | 'medium' | 'low';
 }
 
+export interface MultiFoodAnalysis {
+  items: TextFoodAnalysis[];
+  totals: {
+    calories: number;
+    carbsG: number;
+    proteinG: number;
+    fatG: number;
+    fiberG: number;
+    sugarG: number;
+    sodiumMg: number;
+  };
+  summary: string;
+}
+
 export interface ImageFoodAnalysis extends TextFoodAnalysis {
   foodType: string;
   uncertainty: string;
@@ -49,7 +63,8 @@ async function callGeminiAPI(
   const body: Record<string, unknown> = {
     contents,
     generationConfig: {
-      temperature: 0.3,
+      temperature: 0.2,
+      maxOutputTokens: 8192,
       ...(options?.responseMimeType ? { responseMimeType: options.responseMimeType } : {}),
     },
   };
@@ -62,81 +77,210 @@ async function callGeminiAPI(
 
   let lastStatus = 500;
   let lastErrText = '';
+  const RETRYABLE = new Set([404, 429, 500, 502, 503, 504]);
 
   for (const candidateModel of candidates) {
     const url = `${GEMINI_BASE_URL}/${encodeURIComponent(candidateModel)}:generateContent`;
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      body: JSON.stringify(body),
-    });
 
-    if (response.ok) {
-      const data = (await response.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text) {
-        throw new Error('ไม่ได้รับคำตอบจาก Google Gemini API');
+    // Up to 2 attempts per model for transient errors (rate limit / overload)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 60_000);
+      let response: Response;
+      try {
+        response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+          },
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+      } catch (err: any) {
+        clearTimeout(timer);
+        lastStatus = 504;
+        lastErrText = err?.name === 'AbortError' ? 'timeout' : String(err?.message || err);
+        continue;
       }
-      return text;
+      clearTimeout(timer);
+
+      if (response.ok) {
+        const data = (await response.json()) as {
+          candidates?: Array<{
+            finishReason?: string;
+            content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+          }>;
+          promptFeedback?: { blockReason?: string };
+        };
+        if (data.promptFeedback?.blockReason) {
+          throw new Error('ข้อความถูกระบบความปลอดภัยของ Gemini ปฏิเสธ กรุณาปรับข้อความแล้วลองใหม่');
+        }
+        const parts = data.candidates?.[0]?.content?.parts ?? [];
+        const text = parts
+          .filter((p) => !p.thought && typeof p.text === 'string')
+          .map((p) => p.text)
+          .join('');
+        if (text.trim()) return text;
+        lastStatus = 502;
+        lastErrText = 'empty response';
+        continue;
+      }
+
+      lastStatus = response.status;
+      lastErrText = await response.text();
+      if (response.status === 401 || response.status === 403) {
+        throw new Error('Google Gemini API Key ไม่ถูกต้องหรือไม่มีสิทธิ์ใช้งาน กรุณาตรวจสอบในหน้า Settings');
+      }
+      if (response.status === 404) break; // try next model
+      if (!RETRYABLE.has(response.status)) break;
+      await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
     }
 
-    lastStatus = response.status;
-    lastErrText = await response.text();
-    if (response.status === 401 || response.status === 403) {
-      throw new Error('Google Gemini API Key ไม่ถูกต้องหรือไม่มีสิทธิ์ใช้งาน กรุณาตรวจสอบในหน้า Settings');
-    }
-    if (response.status !== 404) {
-      break;
-    }
+    if (!RETRYABLE.has(lastStatus)) break;
   }
 
+  if (lastStatus === 429) {
+    throw new Error('ใช้งาน Gemini เกินโควตาชั่วคราว กรุณารอสักครู่แล้วลองใหม่');
+  }
+  if (lastStatus === 503 || lastStatus === 504 || lastStatus === 502) {
+    throw new Error('Gemini ตอบช้าหรือมีผู้ใช้งานมาก กรุณาลองใหม่อีกครั้ง');
+  }
   throw new Error(`Gemini API error (${lastStatus}): ${lastErrText.slice(0, 200)}`);
 }
 
 function safeParseJson<T>(raw: string): T {
-  const cleaned = raw.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-  const match = cleaned.match(/\{[\s\S]*\}/);
-  return JSON.parse(match ? match[0] : cleaned) as T;
+  const cleaned = raw.replace(/```json\s*/gi, '').replace(/```/g, '').trim();
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const start = cleaned.search(/[\[{]/);
+    const endObj = cleaned.lastIndexOf('}');
+    const endArr = cleaned.lastIndexOf(']');
+    const end = Math.max(endObj, endArr);
+    if (start === -1 || end <= start) {
+      throw new Error('AI ตอบกลับในรูปแบบที่อ่านไม่ได้ กรุณาลองใหม่อีกครั้ง');
+    }
+    const slice = cleaned.slice(start, end + 1).replace(/,\s*([}\]])/g, '$1');
+    try {
+      return JSON.parse(slice) as T;
+    } catch {
+      throw new Error('AI ตอบกลับในรูปแบบที่อ่านไม่ได้ กรุณาลองใหม่อีกครั้ง');
+    }
+  }
+}
+
+function num(v: unknown): number {
+  const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/[^\d.]/g, ''));
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : 0;
+}
+
+function normalizeItem(raw: any): TextFoodAnalysis {
+  const conf = String(raw?.confidenceLevel || 'medium').toLowerCase();
+  return {
+    foodName: String(raw?.foodName || raw?.name || 'อาหารไม่ระบุชื่อ').slice(0, 255),
+    portionSize: String(raw?.portionSize || '1 หน่วยบริโภค').slice(0, 100),
+    estimatedWeightG: num(raw?.estimatedWeightG) || 100,
+    calories: num(raw?.calories),
+    carbsG: num(raw?.carbsG),
+    proteinG: num(raw?.proteinG),
+    fatG: num(raw?.fatG),
+    fiberG: num(raw?.fiberG),
+    sugarG: num(raw?.sugarG),
+    sodiumMg: num(raw?.sodiumMg),
+    ingredients: Array.isArray(raw?.ingredients) ? raw.ingredients.map(String).slice(0, 20) : [],
+    marginOfError: String(raw?.marginOfError || '±20%'),
+    assumptions: Array.isArray(raw?.assumptions) ? raw.assumptions.map(String).slice(0, 10) : [],
+    confidenceLevel: (['high', 'medium', 'low'].includes(conf) ? conf : 'medium') as
+      | 'high'
+      | 'medium'
+      | 'low',
+  };
 }
 
 export async function analyzeFoodFromText(
   apiKey: string,
   model: string,
   text: string
-): Promise<TextFoodAnalysis> {
-  const prompt = `คุณคือนักโภชนาการผู้เชี่ยวชาญ จงวิเคราะห์รายการอาหารต่อไปนี้เป็น JSON:
-"${text}"
+): Promise<MultiFoodAnalysis> {
+  const systemInstruction = `คุณคือนักโภชนาการผู้เชี่ยวชาญด้านอาหารไทยและอาหารสากล
+หน้าที่: แยกข้อความของผู้ใช้ออกเป็นรายการอาหาร/เครื่องดื่มทีละรายการ แล้วประเมินคุณค่าทางโภชนาการของแต่ละรายการ
+กฎ:
+- ข้อความอาจยาว มีหลายมื้อ หลายรายการ คั่นด้วยบรรทัดใหม่ จุลภาค หรือคำว่า "กับ" "และ" ให้แยกเป็นรายการย่อยทั้งหมด (สูงสุด 30 รายการ)
+- หากไม่ระบุปริมาณ ให้ใช้ขนาดหน่วยบริโภคมาตรฐานของไทย และระบุในสมมติฐาน
+- ตัวเลขทั้งหมดต้องเป็น number (ไม่มีหน่วย) และไม่ติดลบ
+- ตอบเป็น JSON ล้วนเท่านั้น ห้ามมีข้อความอื่น`;
 
-ส่งกลับเฉพาะ JSON object ตามโครงสร้างนี้เท่านั้น:
+  const prompt = `ข้อความของผู้ใช้:
+"""
+${text}
+"""
+
+ส่งกลับ JSON ตามโครงสร้างนี้:
 {
-  "foodName": "ชื่ออาหารภาษาไทย",
-  "portionSize": "ขนาดหน่วยบริโภค เช่น 1 จาน",
-  "estimatedWeightG": number,
-  "calories": number,
-  "carbsG": number,
-  "proteinG": number,
-  "fatG": number,
-  "fiberG": number,
-  "sugarG": number,
-  "sodiumMg": number,
-  "ingredients": ["ส่วนประกอบ 1", "ส่วนประกอบ 2"],
-  "marginOfError": "เช่น ±15% ขึ้นอยู่กับปริมาณน้ำมันและน้ำตาล",
-  "assumptions": ["สมมติฐานที่ 1", "สมมติฐานที่ 2"],
-  "confidenceLevel": "high" | "medium" | "low"
+  "items": [
+    {
+      "foodName": "ชื่ออาหารภาษาไทย",
+      "portionSize": "เช่น 1 จาน",
+      "estimatedWeightG": 0,
+      "calories": 0,
+      "carbsG": 0,
+      "proteinG": 0,
+      "fatG": 0,
+      "fiberG": 0,
+      "sugarG": 0,
+      "sodiumMg": 0,
+      "ingredients": ["..."],
+      "marginOfError": "±15%",
+      "assumptions": ["..."],
+      "confidenceLevel": "high | medium | low"
+    }
+  ],
+  "summary": "สรุปสั้นๆ ภาษาไทย 1-2 ประโยค"
 }`;
 
   const raw = await callGeminiAPI(
     apiKey,
     model,
     [{ role: 'user', parts: [{ text: prompt }] }],
-    { responseMimeType: 'application/json' }
+    { responseMimeType: 'application/json', systemInstruction }
   );
-  return safeParseJson<TextFoodAnalysis>(raw);
+
+  const parsed = safeParseJson<any>(raw);
+  const rawItems: any[] = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.items)
+    ? parsed.items
+    : parsed?.foodName
+    ? [parsed]
+    : [];
+
+  const items = rawItems.map(normalizeItem).filter((i) => i.foodName).slice(0, 30);
+  if (items.length === 0) {
+    throw new Error('AI ไม่พบรายการอาหารในข้อความ กรุณาระบุชื่ออาหารให้ชัดเจนขึ้น');
+  }
+
+  const totals = items.reduce(
+    (acc, i) => ({
+      calories: acc.calories + i.calories,
+      carbsG: acc.carbsG + i.carbsG,
+      proteinG: acc.proteinG + i.proteinG,
+      fatG: acc.fatG + i.fatG,
+      fiberG: acc.fiberG + i.fiberG,
+      sugarG: acc.sugarG + i.sugarG,
+      sodiumMg: acc.sodiumMg + i.sodiumMg,
+    }),
+    { calories: 0, carbsG: 0, proteinG: 0, fatG: 0, fiberG: 0, sugarG: 0, sodiumMg: 0 }
+  );
+  Object.keys(totals).forEach((k) => {
+    (totals as any)[k] = Math.round((totals as any)[k] * 10) / 10;
+  });
+
+  return {
+    items,
+    totals,
+    summary: String(parsed?.summary || ''),
+  };
 }
 
 export async function analyzeFoodFromImage(
