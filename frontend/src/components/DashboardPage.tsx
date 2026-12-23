@@ -24,6 +24,7 @@ import {
   longDate,
   nextPeriodStatus,
 } from './CyclePage';
+import { ExerciseSection } from './ExerciseSection';
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
@@ -48,7 +49,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, showCycle = 
   const [data, setData] = useState<DiaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [activityInput, setActivityInput] = useState('');
   const [stepsInput, setStepsInput] = useState('');
   const [cycle, setCycle] = useState<{ periods: PeriodLog[]; prediction: CyclePrediction } | null>(
     null
@@ -70,7 +70,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, showCycle = 
     try {
       const res = await apiRequest<DiaryResponse>(`/diary?date=${date}`);
       setData(res);
-      setActivityInput(String(res.metrics.activityCaloriesBurned));
       setStepsInput(res.metrics.steps ? String(res.metrics.steps) : '');
     } catch (err: any) {
       setError(err.message);
@@ -425,6 +424,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, showCycle = 
         </div>
       </div>
 
+      <ExerciseSection
+        date={date}
+        onTotalChange={(activeKcal) =>
+          setData((d) => (d ? { ...d, metrics: { ...d.metrics, activityCaloriesBurned: activeKcal } } : d))
+        }
+      />
+
       {/* Macros + Donut Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <div className="lg:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-[1.75rem] space-y-5">
@@ -439,28 +445,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, showCycle = 
             {renderMacroBar('ไขมัน (Fat)', data.totals.fatG, data.targets.fatG, 'bg-indigo-400')}
           </div>
 
-          {/* Activity Burned (Separate from TDEE) */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2 text-sm">
+          {/* Activity burned: total of today's workouts, shown apart from TDEE */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 text-sm">
+            <span className="flex items-center gap-2">
               <Activity className="w-4 h-4 text-orange-500" />
-              <span>พลังงานที่เผาผลาญจากกิจกรรมเสริม (แสดงแยก ไม่บวกซ้ำกับ TDEE):</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                min={0}
-                value={activityInput}
-                onChange={(e) => setActivityInput(e.target.value)}
-                className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
-              />
-              <span className="text-xs text-slate-500">kcal</span>
-              <button
-                onClick={() => updateMetrics({ activityCaloriesBurned: Number(activityInput) || 0 })}
-                className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-700 text-white text-xs font-medium"
-              >
-                บันทึก
-              </button>
-            </div>
+              เผาผลาญจากการออกกำลังกาย (แสดงแยก ไม่บวกซ้ำกับ TDEE)
+            </span>
+            <strong>{data.metrics.activityCaloriesBurned.toLocaleString()} kcal</strong>
           </div>
         </div>
 

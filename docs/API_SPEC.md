@@ -37,6 +37,12 @@ Authentication: `Authorization: Bearer <JWT_TOKEN>` (required on all endpoints e
 - `POST /api/weight` — Upsert weight log for a date (`{ logDate, weightKg, note? }`) and sync latest weight to profile.
 - `DELETE /api/weight/:id` — Delete a weight log.
 
+## Exercise Log
+- `GET /api/exercise?date=YYYY-MM-DD` — `{ exercises[], totals: { activeKcal, durationMin }, activityTypes[] }`; each exercise includes `activity_label` and `hr_zone` (from avg HR and age).
+- `POST /api/exercise` — Body: `{ logDate, activityType, durationMin, distanceKm?, avgHr?, maxHr?, activeKcal?, note? }`. Without `activeKcal` the server estimates it from heart rate (Keytel, minus resting energy) or MET; `kcal_source` = `device | heart_rate | met`.
+- `PUT /api/exercise/:id` — same body. `DELETE /api/exercise/:id`.
+- Every change sets `daily_metrics.activity_calories_burned` for that date to the sum of its workouts.
+
 ## Menstrual Cycle
 - `GET /api/cycle?today=YYYY-MM-DD` — `{ periods[], prediction }`; prediction has avg cycle/period length, current cycle day, next period, ovulation and fertile window, late/irregular flags.
 - `POST /api/cycle` — Body: `{ startDate, endDate?, flow: light|medium|heavy, symptoms[], note? }`
