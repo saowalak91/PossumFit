@@ -3,6 +3,8 @@ export interface User {
   email: string;
   displayName: string;
   geminiModel?: string;
+  /** From the profile; null until the profile is filled in. Only /auth/me returns it. */
+  gender?: 'male' | 'female' | null;
 }
 
 export interface MacroTargets {

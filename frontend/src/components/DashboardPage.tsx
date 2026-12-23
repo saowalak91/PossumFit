@@ -3,6 +3,8 @@ import { Doughnut } from 'react-chartjs-2';
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
 import {
   Activity,
+  CalendarHeart,
+  ChevronRight,
   Footprints,
   AlertTriangle,
   CheckCircle2,
@@ -14,11 +16,20 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { DiaryResponse, MealType, User } from '../types';
+import {
+  CyclePrediction,
+  PeriodLog,
+  findOngoing,
+  localToday,
+  longDate,
+  nextPeriodStatus,
+} from './CyclePage';
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
 interface DashboardPageProps {
   user: User;
+  showCycle?: boolean;
   onNavigate: (tab: string) => void;
 }
 
@@ -32,13 +43,26 @@ const MEAL_STYLE: Record<MealType, { label: string; chip: string }> = {
 
 const STEP_GOAL = 8000;
 
-export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }) => {
+export const DashboardPage: React.FC<DashboardPageProps> = ({ user, showCycle = false, onNavigate }) => {
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [data, setData] = useState<DiaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activityInput, setActivityInput] = useState('');
   const [stepsInput, setStepsInput] = useState('');
+  const [cycle, setCycle] = useState<{ periods: PeriodLog[]; prediction: CyclePrediction } | null>(
+    null
+  );
+
+  useEffect(() => {
+    if (!showCycle) {
+      setCycle(null);
+      return;
+    }
+    apiRequest<{ periods: PeriodLog[]; prediction: CyclePrediction }>(`/cycle?today=${localToday()}`)
+      .then(setCycle)
+      .catch(() => setCycle(null));
+  }, [showCycle]);
 
   const loadDashboard = async () => {
     setLoading(true);
@@ -220,6 +244,34 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
           </button>
         </div>
       </div>
+
+      {cycle?.prediction.hasData && cycle.prediction.nextPeriodStart && (() => {
+        const today = localToday();
+        const ongoing = findOngoing(cycle.periods, today);
+        const pr = cycle.prediction;
+        return (
+          <button
+            onClick={() => onNavigate('cycle')}
+            className="w-full flex items-center gap-3 px-5 py-3.5 rounded-2xl bg-rose-100 text-rose-950 dark:bg-rose-950/60 dark:text-rose-50 text-left hover:bg-rose-200/70 dark:hover:bg-rose-950 transition"
+          >
+            <CalendarHeart className="w-5 h-5 shrink-0 text-rose-600 dark:text-rose-300" />
+            <span className="flex-1 min-w-0 text-sm">
+              <span className="text-rose-900 dark:text-rose-200">ประจำเดือนรอบถัดไป </span>
+              <strong className="text-base">{longDate(pr.nextPeriodStart!)}</strong>
+            </span>
+            <span
+              className={`shrink-0 px-3 py-1 rounded-full text-xs font-bold ${
+                pr.isLate && !ongoing
+                  ? 'bg-amber-200 text-amber-950'
+                  : 'bg-rose-600 text-white dark:bg-rose-300 dark:text-rose-950'
+              }`}
+            >
+              {nextPeriodStatus(pr, today, ongoing?.start_date ?? null)}
+            </span>
+            <ChevronRight className="w-4 h-4 shrink-0 opacity-60" />
+          </button>
+        );
+      })()}
 
       {/* Energy / Weight-style summary cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">

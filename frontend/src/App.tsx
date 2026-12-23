@@ -38,6 +38,7 @@ export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [gender, setGender] = useState<User['gender'] | undefined>(undefined); // undefined = still loading
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('possumfit_dark') === 'true');
 
   useEffect(() => {
@@ -57,9 +58,26 @@ export function App() {
       .finally(() => setCheckingAuth(false));
   }, []);
 
+  // Login and account updates return the user without gender, so read it from /auth/me.
+  useEffect(() => {
+    if (!user?.id) return;
+    apiRequest<User>('/auth/me')
+      .then((u) => setGender(u.gender ?? null))
+      .catch(() => undefined);
+  }, [user?.id]);
+
+  // Hidden for men, and while loading so it does not flash; shown when no profile yet.
+  const showCycle = gender === 'female' || gender === null;
+  const navItems = NAV_ITEMS.filter((item) => item.id !== 'cycle' || showCycle);
+
+  useEffect(() => {
+    if (activeTab === 'cycle' && !showCycle) setActiveTab('dashboard');
+  }, [activeTab, showCycle]);
+
   const handleLogout = () => {
     clearToken();
     setUser(null);
+    setGender(undefined);
   };
 
   if (checkingAuth) {
@@ -132,7 +150,7 @@ export function App() {
         </button>
 
         <nav aria-label="เมนูหลัก" className="flex flex-col gap-1">
-          {NAV_ITEMS.map(sideButton)}
+          {navItems.map(sideButton)}
         </nav>
 
         <div className="mt-auto pt-4 border-t border-white/10 flex items-center gap-1">
@@ -203,18 +221,18 @@ export function App() {
 
         {/* Tab bar: scrolls horizontally */}
         <nav aria-label="เมนูหลัก" className="no-scrollbar overflow-x-auto border-t border-slate-200/70 dark:border-slate-800">
-          <div className="flex gap-1 px-3 py-2 w-max">{NAV_ITEMS.map(navButton)}</div>
+          <div className="flex gap-1 px-3 py-2 w-max">{navItems.map(navButton)}</div>
         </nav>
       </header>
 
       <main className="flex-1 min-w-0 max-w-6xl mx-auto w-full p-4 sm:p-6 lg:p-0 lg:pt-2">
-        {activeTab === 'dashboard' && <DashboardPage user={user} onNavigate={setActiveTab} />}
+        {activeTab === 'dashboard' && <DashboardPage user={user} showCycle={showCycle} onNavigate={setActiveTab} />}
         {activeTab === 'diary' && <FoodDiaryPage />}
         {activeTab === 'weight' && <WeightTrackingPage />}
-        {activeTab === 'cycle' && <CyclePage />}
+        {activeTab === 'cycle' && showCycle && <CyclePage />}
         {activeTab === 'reports' && <ReportsPage />}
         {activeTab === 'ai' && <AiAssistantPage onNavigate={setActiveTab} />}
-        {activeTab === 'profile' && <ProfilePage />}
+        {activeTab === 'profile' && <ProfilePage onSaved={(p) => setGender(p.gender)} />}
         {activeTab === 'settings' && (
           <SettingsPage
             user={user}

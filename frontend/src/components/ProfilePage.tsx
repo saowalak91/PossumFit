@@ -23,7 +23,7 @@ const DEFAULT_PROFILE: UserProfile = {
   healthGoals: 'ลดไขมันอย่างปลอดภัยและรักษามวลกล้ามเนื้อ',
 };
 
-export const ProfilePage: React.FC = () => {
+export const ProfilePage: React.FC<{ onSaved?: (profile: UserProfile) => void }> = ({ onSaved }) => {
   const [form, setForm] = useState<UserProfile>(DEFAULT_PROFILE);
   const [calc, setCalc] = useState<ProfileCalculation | null>(null);
   const [bmi, setBmi] = useState<{ bmi: number; category: string } | null>(null);
@@ -88,6 +88,7 @@ export const ProfilePage: React.FC = () => {
       setCalc(res.calculation);
       setBmi(res.bmi);
       setMessage(res.message);
+      onSaved?.(form);
     } catch (err: any) {
       setError(err.message);
     } finally {

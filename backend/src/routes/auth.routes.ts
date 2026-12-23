@@ -92,7 +92,13 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
     email: string;
     display_name: string;
     gemini_model: string;
-  }>('SELECT id, email, display_name, gemini_model FROM users WHERE id = $1', [req.user!.userId]);
+    gender: 'male' | 'female' | null;
+  }>(
+    `SELECT u.id, u.email, u.display_name, u.gemini_model, p.gender
+     FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id
+     WHERE u.id = $1`,
+    [req.user!.userId]
+  );
 
   if (result.rows.length === 0) {
     res.status(404).json({ error: 'ไม่พบผู้ใช้' });
@@ -105,6 +111,7 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
     email: u.email,
     displayName: u.display_name,
     geminiModel: u.gemini_model,
+    gender: u.gender ?? null,
   });
 });
 

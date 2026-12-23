@@ -4,7 +4,7 @@ import { apiRequest } from '../api/client';
 
 type Flow = 'light' | 'medium' | 'heavy';
 
-interface PeriodLog {
+export interface PeriodLog {
   id: string;
   start_date: string;
   end_date: string | null;
@@ -49,7 +49,7 @@ const SYMPTOM_LABEL: Record<string, string> = {
 const WEEKDAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 
 const pad = (n: number) => String(n).padStart(2, '0');
-const localToday = () => {
+export const localToday = () => {
   const d = new Date();
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
@@ -70,6 +70,79 @@ const emptyForm = (start: string) => ({
   symptoms: [] as string[],
   note: '',
 });
+
+/** Countdown text for the next period, shared with the dashboard banner. */
+export function nextPeriodStatus(
+  p: Prediction,
+  today: string,
+  ongoingStart: string | null
+): string {
+  if (ongoingStart) return `ตอนนี้กำลังมีประจำเดือน วันที่ ${diffDays(ongoingStart, today) + 1}`;
+  if (p.isLate) return `เลยกำหนดมา ${p.daysLate} วัน`;
+  if (p.daysUntilNextPeriod === 0) return 'คาดว่ามาวันนี้';
+  if (p.daysUntilNextPeriod === 1) return 'คาดว่ามาพรุ่งนี้';
+  return `อีก ${p.daysUntilNextPeriod} วัน`;
+}
+
+export const longDate = (s: string) =>
+  new Date(`${s}T00:00:00`).toLocaleDateString('th-TH', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+export type { Prediction as CyclePrediction };
+
+/** A period still running: the latest entry has no end date and started within 10 days. */
+export const findOngoing = (periods: PeriodLog[], today: string): PeriodLog | null =>
+  periods[0] && !periods[0].end_date && diffDays(periods[0].start_date, today) <= 10
+    ? periods[0]
+    : null;
+
+const NextPeriodHero: React.FC<{
+  prediction: Prediction | null;
+  ongoing: PeriodLog | null;
+  today: string;
+}> = ({ prediction: p, ongoing, today }) => {
+  if (!p?.hasData || !p.nextPeriodStart || !p.nextPeriodEnd) {
+    return (
+      <div className="bg-rose-100 text-rose-950 dark:bg-rose-950/60 dark:text-rose-50 p-6 rounded-[1.75rem]">
+        <p className="text-sm font-semibold text-rose-900 dark:text-rose-200">ประจำเดือนรอบถัดไป</p>
+        <p className="mt-2">บันทึกรอบแรกเพื่อเริ่มคาดการณ์วันที่</p>
+      </div>
+    );
+  }
+  const soon = !ongoing && !p.isLate && (p.daysUntilNextPeriod ?? 99) <= 3;
+  return (
+    <div className="bg-rose-100 text-rose-950 dark:bg-rose-950/60 dark:text-rose-50 p-6 sm:p-7 rounded-[1.75rem] flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-8">
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-semibold text-rose-900 dark:text-rose-200 flex items-center gap-1.5">
+          <CalendarHeart className="w-4 h-4" /> ประจำเดือนรอบถัดไป
+        </p>
+        <p className="font-serif text-3xl sm:text-4xl font-bold mt-2 leading-tight">
+          {longDate(p.nextPeriodStart)}
+        </p>
+        <p className="text-sm text-rose-900 dark:text-rose-200 mt-1.5">
+          คาดว่ามาประมาณ {p.avgPeriodLength} วัน ถึง {fmt(p.nextPeriodEnd, true)}
+          {p.isIrregular || p.usingDefault ? ' · อาจคลาดเคลื่อนได้ 2–3 วัน' : ''}
+        </p>
+        {soon && (
+          <p className="text-sm font-semibold mt-2">ใกล้ถึงแล้ว เตรียมผ้าอนามัยและยาแก้ปวดให้พร้อม</p>
+        )}
+      </div>
+      <div
+        className={`shrink-0 self-start sm:self-center px-5 py-3 rounded-2xl text-center font-bold ${
+          p.isLate && !ongoing
+            ? 'bg-amber-200 text-amber-950 dark:bg-amber-300'
+            : 'bg-rose-600 text-white dark:bg-rose-300 dark:text-rose-950'
+        }`}
+      >
+        <span className="text-lg">{nextPeriodStatus(p, today, ongoing?.start_date ?? null)}</span>
+      </div>
+    </div>
+  );
+};
 
 export const CyclePage: React.FC = () => {
   const today = localToday();
@@ -101,11 +174,7 @@ export const CyclePage: React.FC = () => {
     load();
   }, []);
 
-  // A period still running: latest entry has no end date and started within 10 days.
-  const ongoing =
-    periods[0] && !periods[0].end_date && diffDays(periods[0].start_date, today) <= 10
-      ? periods[0]
-      : null;
+  const ongoing = findOngoing(periods, today);
 
   const submit = async (body: Record<string, unknown>, id?: string | null) => {
     setSaving(true);
@@ -379,29 +448,11 @@ export const CyclePage: React.FC = () => {
         </form>
       )}
 
+      {/* Next period: the date people plan around, shown large */}
+      <NextPeriodHero prediction={p} ongoing={ongoing} today={today} />
+
       {/* Summary tiles */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="bg-rose-100 text-rose-950 dark:bg-rose-950/60 dark:text-rose-50 p-6 rounded-[1.75rem] flex flex-col gap-2">
-          <p className="text-sm font-semibold text-rose-900 dark:text-rose-200">ประจำเดือนครั้งถัดไป</p>
-          {p?.hasData && p.nextPeriodStart ? (
-            <>
-              <p className="font-serif text-3xl font-bold">
-                {ongoing
-                  ? `กำลังมา วันที่ ${diffDays(ongoing.start_date, today) + 1}`
-                  : p.isLate
-                    ? `ช้าไป ${p.daysLate} วัน`
-                    : p.daysUntilNextPeriod === 0
-                      ? 'วันนี้'
-                      : `อีก ${p.daysUntilNextPeriod} วัน`}
-              </p>
-              <p className="text-xs text-rose-900 dark:text-rose-200">
-                คาดว่า {fmt(p.nextPeriodStart)} – {fmt(p.nextPeriodEnd!)}
-              </p>
-            </>
-          ) : (
-            <p className="text-sm">บันทึกรอบแรกเพื่อเริ่มคาดการณ์</p>
-          )}
-        </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
 
         <div className="bg-butter-200 text-butter-900 dark:bg-butter-900/60 dark:text-butter-100 p-6 rounded-[1.75rem] flex flex-col gap-2">
           <p className="text-sm font-semibold text-butter-800 dark:text-butter-200">รอบนี้</p>
