@@ -47,11 +47,6 @@ docker compose up --build
 > ห้ามเปลี่ยน `ENCRYPTION_SECRET` หลังมีผู้ใช้บันทึก Gemini API Key แล้ว มิฉะนั้นจะถอดรหัส Key เดิมไม่ได้
 เข้าใช้งานได้ที่ `http://localhost:8080`
 
-## บัญชีทดสอบ (Demo User)
-หลังรัน `npm run seed` สามารถเข้าสู่ระบบด้วย:
-- **Email**: `demo@possumfit.app`
-- **Password**: `Demo1234!`
-
 ## การทดสอบ (Unit Tests)
 ```bash
 cd backend

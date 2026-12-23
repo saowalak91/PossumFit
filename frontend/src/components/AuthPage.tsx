@@ -151,11 +151,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccess }) => {
               : 'สร้างบัญชีผู้ใช้'}
           </button>
         </form>
-
-        <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 text-center">
-          บัญชีทดสอบ (หลังรัน Seed): <code className="font-mono">demo@possumfit.app</code> /{' '}
-          <code className="font-mono">Demo1234!</code>
-        </div>
       </div>
     </div>
   );
