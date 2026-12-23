@@ -98,22 +98,31 @@ router.post('/analyze-text', aiApiLimiter, async (req: Request, res: Response) =
 router.post(
   '/analyze-image',
   aiApiLimiter,
-  imageUpload.single('image'),
+  // `image` = before eating (required), `after` = leftovers after eating (optional).
+  imageUpload.fields([
+    { name: 'image', maxCount: 1 },
+    { name: 'after', maxCount: 1 },
+  ]),
   async (req: Request, res: Response) => {
-    if (!req.file) {
-      res.status(400).json({ error: 'กรุณาอัปโหลดรูปภาพอาหาร (JPEG, PNG, WebP, HEIC ไม่เกิน 10MB)' });
+    const files = (req.files ?? {}) as Record<string, Express.Multer.File[]>;
+    const before = files.image?.[0];
+    const after = files.after?.[0];
+    if (!before) {
+      res.status(400).json({ error: 'กรุณาอัปโหลดรูปอาหารก่อนกิน (JPEG, PNG, WebP, HEIC ไม่เกิน 10MB)' });
       return;
     }
 
     try {
       const { apiKey, model } = await resolveUserGeminiConfig(req.user!.userId);
+      const referenceFoods = await loadReferenceFoods(req.user!.userId);
       const note = typeof req.body?.note === 'string' ? req.body.note.slice(0, 300) : undefined;
       const analysis = await analyzeFoodFromImage(
         apiKey,
         model,
-        req.file.buffer,
-        req.file.mimetype,
-        note
+        { buffer: before.buffer, mimeType: before.mimetype },
+        after ? { buffer: after.buffer, mimeType: after.mimetype } : undefined,
+        note,
+        referenceFoods
       );
       res.json({ analysis, dataSource: 'ai' });
     } catch (err: any) {

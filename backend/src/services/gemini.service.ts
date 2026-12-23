@@ -31,12 +31,25 @@ export interface MultiFoodAnalysis {
   summary: string;
 }
 
-export interface ImageFoodAnalysis extends TextFoodAnalysis {
-  foodType: string;
+export interface ImageFoodItem extends TextFoodAnalysis {
+  /** Amount on the plate before eating (nutrition values above are for the eaten part). */
+  servedWeightG: number;
+  servedCalories: number;
+  /** 0-100: share of the served amount that was eaten. 100 when there is no after-photo. */
+  eatenPercent: number;
+}
+
+export interface ImageFoodAnalysis extends MultiFoodAnalysis {
+  items: ImageFoodItem[];
+  hasAfterPhoto: boolean;
   uncertainty: string;
-  needsClarification: boolean;
   clarificationQuestion: string | null;
   calorieRange: { min: number; max: number };
+}
+
+export interface ImageInput {
+  buffer: Buffer;
+  mimeType: string;
 }
 
 export interface NutritionAssistantContext {
@@ -336,6 +349,14 @@ ${text}
     throw new Error('AI ไม่พบรายการอาหารในข้อความ กรุณาระบุชื่ออาหารให้ชัดเจนขึ้น');
   }
 
+  return {
+    items,
+    totals: sumTotals(items),
+    summary: String(parsed?.summary || ''),
+  };
+}
+
+function sumTotals(items: TextFoodAnalysis[]): MultiFoodAnalysis['totals'] {
   const totals = items.reduce(
     (acc, i) => ({
       calories: acc.calories + i.calories,
@@ -351,71 +372,152 @@ ${text}
   Object.keys(totals).forEach((k) => {
     (totals as any)[k] = Math.round((totals as any)[k] * 10) / 10;
   });
-
-  return {
-    items,
-    totals,
-    summary: String(parsed?.summary || ''),
-  };
+  return totals;
 }
 
+/**
+ * Turn the served-portion estimate into what was actually eaten. The model only judges the
+ * share eaten; the arithmetic is done here so the numbers stay consistent.
+ */
+export function scaleToEaten(served: TextFoodAnalysis, eatenPercentRaw: unknown): ImageFoodItem {
+  const pct = Math.min(100, Math.max(0, Math.round(num(eatenPercentRaw ?? 100))));
+  const f = pct / 100;
+  const r1 = (v: number) => Math.round(v * f * 10) / 10;
+  return {
+    ...served,
+    portionSize: pct < 100 ? `${served.portionSize} (กิน ${pct}%)`.slice(0, 100) : served.portionSize,
+    servedWeightG: served.estimatedWeightG,
+    servedCalories: served.calories,
+    eatenPercent: pct,
+    estimatedWeightG: Math.round(served.estimatedWeightG * f),
+    calories: Math.round(served.calories * f),
+    carbsG: r1(served.carbsG),
+    proteinG: r1(served.proteinG),
+    fatG: r1(served.fatG),
+    fiberG: r1(served.fiberG),
+    sugarG: r1(served.sugarG),
+    sodiumMg: Math.round(served.sodiumMg * f),
+  };
+}
 
 export async function analyzeFoodFromImage(
   apiKey: string,
   model: string,
-  imageBuffer: Buffer,
-  mimeType: string,
-  note?: string
+  before: ImageInput,
+  after?: ImageInput,
+  note?: string,
+  referenceFoods: ReferenceFood[] = []
 ): Promise<ImageFoodAnalysis> {
-  const prompt = `คุณคือนักโภชนาการผู้เชี่ยวชาญ จงวิเคราะห์อาหารจากรูปภาพนี้${
-    note ? ` (ข้อมูลเพิ่มเติมจากผู้ใช้: ${note})` : ''
-  }
-หากไม่แน่ใจปริมาณที่แท้จริง ให้ตั้งค่า needsClarification = true พร้อมคำถาม clarificationQuestion ภาษาไทย และระบุ calorieRange
+  const hasAfter = Boolean(after);
 
-ส่งกลับเฉพาะ JSON object ตามโครงสร้างนี้เท่านั้น:
+  const systemInstruction = `คุณคือนักกำหนดอาหาร (dietitian) ผู้เชี่ยวชาญการประเมินปริมาณอาหารไทยจากภาพถ่าย ใช้ข้อมูลตารางคุณค่าทางโภชนาการอาหารไทย (กรมอนามัย/INMUCAL) และ USDA
+
+วิธีประเมินจากภาพ (ทำทุกรายการ):
+1. ระบุทุกจาน/ทุกรายการในภาพ "ก่อนกิน" รวมเครื่องดื่ม ของทานเล่น น้ำจิ้ม ถ้ามีหลายจานให้แยกเป็นหลายรายการ
+2. ประเมินขนาดโดยเทียบกับวัตถุอ้างอิงในภาพ: จานข้าวทั่วไปเส้นผ่านศูนย์กลาง ≈ 22-25 cm, ชามก๋วยเตี๋ยว ≈ 16-18 cm, ช้อนกินข้าวยาว ≈ 15-18 cm, แก้วน้ำ ≈ 250-500 ml, กล่องโฟม/กล่องข้าวมาตรฐาน ≈ 600-750 ml, มือผู้ใหญ่กว้าง ≈ 8-9 cm ดูความสูง/ความหนาของกองอาหารด้วย ไม่ใช่แค่พื้นที่
+3. แยกส่วนประกอบพร้อมน้ำหนักกรัม รวมน้ำมันที่เห็นเงา/ซึมในอาหาร กะทิ น้ำตาล ซอส ใส่ไว้ใน ingredients เช่น "ข้าวสวย 180 g", "น้ำมัน 12 g"
+4. รวม carbsG, proteinG, fatG แล้วคำนวณ calories = carbsG×4 + proteinG×4 + fatG×9 (คลาดเคลื่อนไม่เกิน 5%)
+5. ประเมินแบบอาหารร้านทั่วไปในไทย เว้นแต่ภาพหรือหมายเหตุบอกว่าเป็นสูตรคลีน
+${
+  hasAfter
+    ? `
+มีภาพ 2 ภาพ: ภาพแรกคือ "ก่อนกิน" ภาพที่สองคือ "หลังกิน" (จาน/ภาชนะเดียวกัน)
+6. ค่าโภชนาการทั้งหมดในแต่ละรายการให้เป็นของปริมาณ "ก่อนกิน" (เต็มจาน)
+7. เปรียบเทียบสองภาพแล้วประเมิน eatenPercent (0-100) = สัดส่วนที่กินไปจริงของรายการนั้น ดูจากปริมาณที่เหลือในภาพหลังกิน (ถ้ารายการไม่ปรากฏในภาพหลังกินเลยหรือภาชนะว่าง = 100)
+8. ถ้าส่วนประกอบในจานเดียวกันเหลือไม่เท่ากัน (เช่น กินกับข้าวหมดแต่เหลือข้าว หรือเหลือน้ำซุป) ให้แยกส่วนประกอบนั้นเป็นรายการของตัวเอง เพื่อให้ eatenPercent ของแต่ละรายการถูกต้อง เช่น "ข้าวสวย" กับ "หมูผัดกะเพรา" แยกกัน
+9. น้ำซุป/น้ำแกงที่เหลือ ให้นับไขมันและโซเดียมส่วนที่เหลือออกด้วย; กระดูก เปลือก ก้าง ที่เหลือไม่ใช่ส่วนที่ไม่ได้กิน
+10. ระบุสิ่งที่เห็นว่าเหลือใน assumptions เช่น "เหลือข้าวประมาณ 1/3"`
+    : `
+6. ค่าโภชนาการเป็นของปริมาณในภาพทั้งหมด และตั้ง eatenPercent = 100 เว้นแต่หมายเหตุของผู้ใช้บอกสัดส่วนที่กิน (เช่น "กินไปครึ่งจาน" = 50)`
+}
+
+${THAI_PORTION_GUIDE}
+
+กฎ:
+- หมายเหตุจากผู้ใช้ (ถ้ามี) เชื่อถือได้มากกว่าการเดาจากภาพ เช่น ชื่อเมนู ปริมาณ ไม่ใส่น้ำตาล
+- confidenceLevel: high = เห็นชัดและมีวัตถุอ้างอิงขนาด, medium = เมนูชัดแต่กะขนาดยาก, low = มองไม่ชัดหรือมีส่วนที่ซ่อนอยู่ (เช่น ใต้ข้าว ในน้ำแกงทึบ)
+- ถ้าไม่แน่ใจในสิ่งที่สำคัญต่อแคลอรี่ (เช่น เครื่องดื่มหวานหรือไม่ มีข้าวใต้กับข้าวหรือไม่) ให้ใส่ clarificationQuestion ภาษาไทยหนึ่งคำถาม ไม่เช่นนั้นเป็น null
+- ตัวเลขทั้งหมดต้องเป็น number ไม่มีหน่วย และไม่ติดลบ
+- ตอบเป็น JSON ล้วนเท่านั้น`;
+
+  const prompt = `${formatReferenceFoods(referenceFoods)}${
+    note ? `\nหมายเหตุจากผู้ใช้: """${note}"""\n` : ''
+  }
+ส่งกลับ JSON ตามโครงสร้างนี้:
 {
-  "foodType": "ประเภทอาหาร เช่น อาหารจานเดียว / เครื่องดื่ม / ของหวาน",
-  "foodName": "ชื่ออาหารภาษาไทย",
-  "portionSize": "ขนาด Portion โดยประมาณ",
-  "estimatedWeightG": number,
-  "calories": number,
-  "carbsG": number,
-  "proteinG": number,
-  "fatG": number,
-  "fiberG": number,
-  "sugarG": number,
-  "sodiumMg": number,
-  "ingredients": ["ส่วนประกอบ 1", "ส่วนประกอบ 2"],
-  "marginOfError": "ช่วงความคลาดเคลื่อน เช่น ±20%",
-  "assumptions": ["สมมติฐานในการประเมิน"],
-  "confidenceLevel": "high" | "medium" | "low",
-  "uncertainty": "อธิบายความไม่แน่นอนของการวิเคราะห์จากภาพ",
-  "needsClarification": boolean,
-  "clarificationQuestion": "คำถามเพิ่มเติมถึงผู้ใช้ หรือ null",
-  "calorieRange": { "min": number, "max": number }
+  "items": [
+    {
+      "foodName": "ชื่ออาหารภาษาไทย",
+      "portionSize": "เช่น 1 จาน",
+      "estimatedWeightG": 0,
+      "ingredients": ["ส่วนประกอบ น้ำหนัก g"],
+      "carbsG": 0,
+      "proteinG": 0,
+      "fatG": 0,
+      "calories": 0,
+      "fiberG": 0,
+      "sugarG": 0,
+      "sodiumMg": 0,
+      "eatenPercent": 100,
+      "marginOfError": "±20%",
+      "assumptions": ["..."],
+      "confidenceLevel": "high | medium | low"
+    }
+  ],
+  "summary": "สรุปสั้นๆ ภาษาไทย 1-2 ประโยค${hasAfter ? ' รวมว่ากินไปประมาณเท่าไร' : ''}",
+  "uncertainty": "อธิบายสั้นๆ ว่าส่วนไหนประเมินยาก",
+  "clarificationQuestion": null
 }`;
 
-  const base64 = imageBuffer.toString('base64');
-  const raw = await callGeminiAPI(
-    apiKey,
-    model,
-    [
-      {
-        role: 'user',
-        parts: [
-          { text: prompt },
-          {
-            inlineData: {
-              mimeType,
-              data: base64,
-            },
-          },
-        ],
-      },
-    ],
-    { responseMimeType: 'application/json' }
-  );
-  return safeParseJson<ImageFoodAnalysis>(raw);
+  const parts: Array<Record<string, unknown>> = [
+    { text: hasAfter ? 'ภาพที่ 1: ก่อนกิน' : 'ภาพอาหาร' },
+    { inlineData: { mimeType: before.mimeType, data: before.buffer.toString('base64') } },
+  ];
+  if (after) {
+    parts.push(
+      { text: 'ภาพที่ 2: หลังกิน (ส่วนที่เหลือ)' },
+      { inlineData: { mimeType: after.mimeType, data: after.buffer.toString('base64') } }
+    );
+  }
+  parts.push({ text: prompt });
+
+  const raw = await callGeminiAPI(apiKey, model, [{ role: 'user', parts }], {
+    responseMimeType: 'application/json',
+    systemInstruction,
+    temperature: 0.1,
+  });
+
+  const parsed = safeParseJson<any>(raw);
+  const rawItems: any[] = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.items)
+    ? parsed.items
+    : parsed?.foodName
+    ? [parsed]
+    : [];
+
+  const items = rawItems
+    .slice(0, 20)
+    .map((r) => scaleToEaten(reconcileCalories(normalizeItem(r)), r?.eatenPercent))
+    .filter((i) => i.foodName);
+  if (items.length === 0) {
+    throw new Error('AI ไม่พบอาหารในรูป กรุณาถ่ายให้เห็นอาหารชัดเจนขึ้น');
+  }
+
+  const totals = sumTotals(items);
+  const q = parsed?.clarificationQuestion;
+  return {
+    items,
+    totals,
+    summary: String(parsed?.summary || ''),
+    hasAfterPhoto: hasAfter,
+    uncertainty: String(parsed?.uncertainty || ''),
+    clarificationQuestion: q && String(q).trim() && String(q) !== 'null' ? String(q) : null,
+    calorieRange: {
+      min: Math.round(totals.calories * 0.8),
+      max: Math.round(totals.calories * 1.2),
+    },
+  };
 }
 
 export async function askNutritionAssistant(

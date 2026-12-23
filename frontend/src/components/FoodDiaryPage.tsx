@@ -76,6 +76,7 @@ export const FoodDiaryPage: React.FC = () => {
   const [aiSaving, setAiSaving] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [imageFile, setImageFile] = useState<File | null>(null);
+  const [afterImageFile, setAfterImageFile] = useState<File | null>(null);
   const [imageNote, setImageNote] = useState('');
 
   const loadDiary = async () => {
@@ -109,6 +110,7 @@ export const FoodDiaryPage: React.FC = () => {
     setAiResult(null);
     setAiText('');
     setImageFile(null);
+    setAfterImageFile(null);
     setImageNote('');
     setError('');
     setModalOpen(true);
@@ -294,16 +296,17 @@ export const FoodDiaryPage: React.FC = () => {
     setAiLoading(true);
     setError('');
     try {
-      const prepared = await compressImageIfPossible(imageFile);
       const fd = new FormData();
-      fd.append('image', prepared);
+      fd.append('image', await compressImageIfPossible(imageFile));
+      if (afterImageFile) fd.append('after', await compressImageIfPossible(afterImageFile));
       if (imageNote) fd.append('note', imageNote);
       const res = await apiRequest<{ analysis: any }>('/ai/analyze-image', {
         method: 'POST',
         body: fd,
       });
       setAiResult(res.analysis);
-      setSelectedAiIdx(new Set([0]));
+      const count = Array.isArray(res.analysis?.items) ? res.analysis.items.length : 1;
+      setSelectedAiIdx(new Set(Array.from({ length: count }, (_, i) => i)));
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -806,19 +809,42 @@ export const FoodDiaryPage: React.FC = () => {
             {/* AI Image */}
             {modalTab === 'ai_image' && (
               <div className="space-y-3">
-                <FoodImagePicker
-                  file={imageFile}
-                  onChange={(f) => {
-                    setImageFile(f);
-                    setError('');
-                  }}
-                  onError={setError}
-                />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      1. ก่อนกิน <span className="text-rose-600">*</span>
+                    </div>
+                    <FoodImagePicker
+                      file={imageFile}
+                      onChange={(f) => {
+                        setImageFile(f);
+                        setError('');
+                      }}
+                      onError={setError}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      2. หลังกิน <span className="font-normal text-slate-500">(ไม่บังคับ ถ้ากินไม่หมด)</span>
+                    </div>
+                    <FoodImagePicker
+                      file={afterImageFile}
+                      onChange={(f) => {
+                        setAfterImageFile(f);
+                        setError('');
+                      }}
+                      onError={setError}
+                    />
+                  </div>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  ถ่ายจากมุมเดียวกันทั้งสองรูป และให้เห็นจานทั้งใบ AI จะเทียบส่วนที่เหลือแล้วคำนวณเฉพาะที่กินจริง
+                </p>
                 <input
                   type="text"
                   value={imageNote}
                   onChange={(e) => setImageNote(e.target.value)}
-                  placeholder="หมายเหตุเพิ่มเติม (ไม่บังคับ) เช่น กินไปครึ่งจาน"
+                  placeholder="หมายเหตุเพิ่มเติม (ไม่บังคับ) เช่น ชื่อเมนู, ไม่ใส่น้ำตาล, กินไปครึ่งจาน"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                 />
                 <button
@@ -857,6 +883,11 @@ export const FoodDiaryPage: React.FC = () => {
                 {aiResult?.summary && (
                   <p className="text-xs text-slate-600 dark:text-slate-300">{aiResult.summary}</p>
                 )}
+                {aiResult?.clarificationQuestion && (
+                  <p className="text-xs text-amber-700 dark:text-amber-300">
+                    AI สอบถามเพิ่มเติม: {aiResult.clarificationQuestion} (ตอบในช่องหมายเหตุแล้ววิเคราะห์ใหม่ได้)
+                  </p>
+                )}
 
                 <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
                   {aiItems.map((item, idx) => {
@@ -893,6 +924,12 @@ export const FoodDiaryPage: React.FC = () => {
                             ~{item.estimatedWeightG} g • C {item.carbsG}g • P {item.proteinG}g • F {item.fatG}g •
                             Fiber {item.fiberG}g • Na {item.sodiumMg}mg
                           </div>
+                          {typeof item.eatenPercent === 'number' && item.eatenPercent < 100 && (
+                            <div className="text-[11px] text-emerald-700 dark:text-emerald-300 mt-0.5">
+                              กินไป {item.eatenPercent}% จากทั้งจาน {Math.round(item.servedCalories || 0)} kcal
+                              (~{item.servedWeightG} g)
+                            </div>
+                          )}
                           {item.marginOfError && (
                             <div className="text-[11px] text-purple-700 dark:text-purple-300 mt-0.5">
                               ความคลาดเคลื่อน {item.marginOfError} • ความเชื่อมั่น {item.confidenceLevel}
