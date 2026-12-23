@@ -53,7 +53,7 @@ async function callGeminiAPI(
   apiKey: string,
   model: string,
   contents: Array<{ role?: string; parts: Array<Record<string, unknown>> }>,
-  options?: { responseMimeType?: string; systemInstruction?: string }
+  options?: { responseMimeType?: string; systemInstruction?: string; temperature?: number }
 ): Promise<string> {
   const requested = model || env.GEMINI_DEFAULT_MODEL;
   const candidates = Array.from(
@@ -63,7 +63,7 @@ async function callGeminiAPI(
   const body: Record<string, unknown> = {
     contents,
     generationConfig: {
-      temperature: 0.2,
+      temperature: options?.temperature ?? 0.2,
       maxOutputTokens: 8192,
       ...(options?.responseMimeType ? { responseMimeType: options.responseMimeType } : {}),
     },
@@ -175,6 +175,44 @@ function num(v: unknown): number {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : 0;
 }
 
+export interface ReferenceFood {
+  name: string;
+  portion: string;
+  weightG: number;
+  calories: number;
+  carbsG: number;
+  proteinG: number;
+  fatG: number;
+}
+
+/** kcal implied by macros (Atwater: carbs 4, protein 4, fat 9). */
+export function macroCalories(i: { carbsG: number; proteinG: number; fatG: number }): number {
+  return i.carbsG * 4 + i.proteinG * 4 + i.fatG * 9;
+}
+
+/**
+ * Make calories agree with the macros. LLMs often return a calorie number that does not
+ * match their own carbs/protein/fat; the macros come from the per-ingredient breakdown and
+ * are usually the more reliable of the two, so a large mismatch is resolved toward them.
+ */
+export function reconcileCalories<T extends TextFoodAnalysis>(item: T): T {
+  const fromMacros = Math.round(macroCalories(item));
+  if (fromMacros <= 0) return item;
+  if (item.calories <= 0) {
+    return { ...item, calories: fromMacros };
+  }
+  const diff = Math.abs(item.calories - fromMacros) / fromMacros;
+  if (diff <= 0.15) return item;
+  return {
+    ...item,
+    calories: fromMacros,
+    assumptions: [
+      ...item.assumptions,
+      `ปรับแคลอรี่จาก ${Math.round(item.calories)} เป็น ${fromMacros} kcal ให้ตรงกับสารอาหารหลัก (คาร์บ×4 + โปรตีน×4 + ไขมัน×9)`,
+    ].slice(0, 10),
+  };
+}
+
 function normalizeItem(raw: any): TextFoodAnalysis {
   const conf = String(raw?.confidenceLevel || 'medium').toLowerCase();
   return {
@@ -198,20 +236,54 @@ function normalizeItem(raw: any): TextFoodAnalysis {
   };
 }
 
+const THAI_PORTION_GUIDE = `แนวทางปริมาณและพลังงานอ้างอิง (ใช้เมื่อผู้ใช้ไม่ระบุปริมาณ):
+- ข้าวสวย 1 ทัพพี ≈ 55-60 g ≈ 80 kcal; ข้าว 1 จาน (ราดแกง/กับข้าว) ≈ 2.5-3 ทัพพี ≈ 160 g ≈ 210 kcal; ข้าวเหนียว 1 ห่อ ≈ 100 g ≈ 230 kcal
+- น้ำมันพืช 1 ช้อนชา = 5 g = 45 kcal; 1 ช้อนโต๊ะ = 14 g = 120 kcal
+- อาหารผัดจานเดียว (กะเพรา ผัดซีอิ๊ว ข้าวผัด) ใช้น้ำมันประมาณ 1-1.5 ช้อนโต๊ะ ต่อจาน; ไข่ดาวทอด 1 ฟอง ≈ 120-140 kcal (ไข่ต้ม ≈ 75 kcal)
+- ของทอดดูดซับน้ำมันประมาณ 10-15% ของน้ำหนัก; แกงกะทิใช้กะทิ ≈ 100-150 ml ต่อถ้วย (กะทิ 100 ml ≈ 190-230 kcal)
+- ก๋วยเตี๋ยวน้ำ 1 ชาม ≈ 300-400 kcal; น้ำซุปขาตั้งหรือน้ำข้นเพิ่มไขมัน; เส้นลวกสุก ≈ 120-150 g ต่อชาม
+- เนื้อสัตว์ปรุงสุกในจานอาหารตามสั่ง ≈ 60-90 g; หมูกรอบ/หมูสามชั้นมีไขมันสูงมาก (≈ 450-550 kcal ต่อ 100 g)
+- เครื่องดื่มหวานร้านทั่วไป: น้ำตาล 1 ช้อนชา = 4 g = 16 kcal; นมข้นหวาน 1 ช้อนโต๊ะ ≈ 60 kcal; ชาไทย/กาแฟเย็นหวานปกติ 1 แก้ว 16-22 oz ≈ 250-400 kcal
+- ผลไม้ 1 ส่วน ≈ 60-80 kcal; ขนมปังขาว 1 แผ่น ≈ 70-80 kcal`;
+
+function formatReferenceFoods(foods: ReferenceFood[]): string {
+  if (!foods.length) return '';
+  const lines = foods
+    .slice(0, 150)
+    .map(
+      (f) =>
+        `- ${f.name} | ${f.portion} (${f.weightG} g) | ${f.calories} kcal | C ${f.carbsG} P ${f.proteinG} F ${f.fatG}`
+    )
+    .join('\n');
+  return `\nฐานข้อมูลอาหารของระบบ (ค่าต่อ 1 หน่วยที่ระบุ) ถ้ารายการใดตรงหรือใกล้เคียง ให้ใช้ค่านี้เป็นหลักแล้วคูณตามปริมาณที่ผู้ใช้กิน และตั้ง confidenceLevel เป็น high:\n${lines}\n`;
+}
+
 export async function analyzeFoodFromText(
   apiKey: string,
   model: string,
-  text: string
+  text: string,
+  referenceFoods: ReferenceFood[] = []
 ): Promise<MultiFoodAnalysis> {
-  const systemInstruction = `คุณคือนักโภชนาการผู้เชี่ยวชาญด้านอาหารไทยและอาหารสากล
-หน้าที่: แยกข้อความของผู้ใช้ออกเป็นรายการอาหาร/เครื่องดื่มทีละรายการ แล้วประเมินคุณค่าทางโภชนาการของแต่ละรายการ
+  const systemInstruction = `คุณคือนักกำหนดอาหาร (dietitian) ผู้เชี่ยวชาญด้านอาหารไทยและอาหารสากล ใช้ข้อมูลจากตารางคุณค่าทางโภชนาการอาหารไทย (กรมอนามัย/INMUCAL) และ USDA เป็นหลัก
+หน้าที่: แยกข้อความของผู้ใช้ออกเป็นรายการอาหาร/เครื่องดื่มทีละรายการ แล้วประเมินคุณค่าทางโภชนาการของแต่ละรายการให้แม่นยำที่สุด
+
+วิธีคำนวณ (ทำทุกรายการ):
+1. ระบุปริมาณที่กินจริง: ถ้าผู้ใช้ระบุจำนวน/น้ำหนัก/ขนาด (เช่น 2 จาน, 3 ฟอง, 200 g, แก้วใหญ่, ครึ่งจาน) ต้องใช้ตามนั้นเสมอและคูณให้ถูก
+2. แยกส่วนประกอบหลักพร้อมน้ำหนักกรัม รวมน้ำมันที่ใช้ปรุง น้ำตาล กะทิ น้ำจิ้ม/ซอส ซึ่งเป็นแหล่งพลังงานที่มักถูกประเมินต่ำ ใส่ไว้ใน ingredients เช่น "ข้าวสวย 160 g", "น้ำมัน 10 g"
+3. รวม carbsG, proteinG, fatG จากส่วนประกอบ แล้วคำนวณ calories = carbsG×4 + proteinG×4 + fatG×9 (คลาดเคลื่อนได้ไม่เกิน 5%)
+4. ประเมินแบบอาหารร้านทั่วไปในไทย ไม่ใช่สูตรคลีน เว้นแต่ผู้ใช้บอกว่าคลีน/ไม่ใส่น้ำมัน/ไม่หวาน
+
+${THAI_PORTION_GUIDE}
+
 กฎ:
-- ข้อความอาจยาว มีหลายมื้อ หลายรายการ คั่นด้วยบรรทัดใหม่ จุลภาค หรือคำว่า "กับ" "และ" ให้แยกเป็นรายการย่อยทั้งหมด (สูงสุด 30 รายการ)
-- หากไม่ระบุปริมาณ ให้ใช้ขนาดหน่วยบริโภคมาตรฐานของไทย และระบุในสมมติฐาน
+- ข้อความอาจยาว มีหลายมื้อ หลายรายการ คั่นด้วยบรรทัดใหม่ จุลภาค หรือคำว่า "กับ" "และ" ให้แยกเป็นรายการย่อยทั้งหมด (สูงสุด 30 รายการ) แต่อาหารจานเดียวที่เป็นเมนูเดียวกัน (เช่น ข้าวกะเพราไก่ไข่ดาว) ให้นับเป็นรายการเดียว
+- ระบุสมมติฐานที่สำคัญ (ขนาด ปริมาณน้ำมัน ความหวาน) ใน assumptions
+- confidenceLevel: high = ระบุปริมาณชัดหรือตรงกับฐานข้อมูล, medium = เมนูมาตรฐานแต่ไม่ระบุปริมาณ, low = ข้อมูลไม่พอ
 - ตัวเลขทั้งหมดต้องเป็น number (ไม่มีหน่วย) และไม่ติดลบ
 - ตอบเป็น JSON ล้วนเท่านั้น ห้ามมีข้อความอื่น`;
 
-  const prompt = `ข้อความของผู้ใช้:
+  const prompt = `${formatReferenceFoods(referenceFoods)}
+ข้อความของผู้ใช้:
 """
 ${text}
 """
@@ -223,14 +295,14 @@ ${text}
       "foodName": "ชื่ออาหารภาษาไทย",
       "portionSize": "เช่น 1 จาน",
       "estimatedWeightG": 0,
-      "calories": 0,
+      "ingredients": ["ส่วนประกอบ น้ำหนัก g"],
       "carbsG": 0,
       "proteinG": 0,
       "fatG": 0,
+      "calories": 0,
       "fiberG": 0,
       "sugarG": 0,
       "sodiumMg": 0,
-      "ingredients": ["..."],
       "marginOfError": "±15%",
       "assumptions": ["..."],
       "confidenceLevel": "high | medium | low"
@@ -243,7 +315,7 @@ ${text}
     apiKey,
     model,
     [{ role: 'user', parts: [{ text: prompt }] }],
-    { responseMimeType: 'application/json', systemInstruction }
+    { responseMimeType: 'application/json', systemInstruction, temperature: 0.1 }
   );
 
   const parsed = safeParseJson<any>(raw);
@@ -255,7 +327,11 @@ ${text}
     ? [parsed]
     : [];
 
-  const items = rawItems.map(normalizeItem).filter((i) => i.foodName).slice(0, 30);
+  const items = rawItems
+    .map(normalizeItem)
+    .filter((i) => i.foodName)
+    .map(reconcileCalories)
+    .slice(0, 30);
   if (items.length === 0) {
     throw new Error('AI ไม่พบรายการอาหารในข้อความ กรุณาระบุชื่ออาหารให้ชัดเจนขึ้น');
   }
@@ -282,6 +358,7 @@ ${text}
     summary: String(parsed?.summary || ''),
   };
 }
+
 
 export async function analyzeFoodFromImage(
   apiKey: string,

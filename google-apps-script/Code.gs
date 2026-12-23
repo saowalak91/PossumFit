@@ -92,8 +92,8 @@ function initDatabase_() {
     const seedFoods = [
       ['f1', 'ข้าวกะเพราไก่ไข่ดาว', 'อาหารจานเดียว', '1 จาน', 350, 620, 65, 28, 26, 2.5, 4, 1180, 'database'],
       ['f2', 'อกไก่ย่าง (ไม่ติดหนัง)', 'โปรตีน', '1 ชิ้น (150g)', 150, 248, 0, 46.5, 5.4, 0, 0, 320, 'database'],
-      ['f3', 'ข้าวกล้องหุงสุก', 'คาร์โบไฮเดรต', '1 ทัพพี (100g)', 100, 123, 25.6, 2.7, 1, 1.6, 0.2, 4, 'database'],
-      ['f4', 'ข้าวขาวสวย', 'คาร์โบไฮเดรต', '1 ทัพพี (100g)', 100, 130, 28.2, 2.7, 0.3, 0.4, 0.1, 1, 'database'],
+      ['f3', 'ข้าวกล้องหุงสุก', 'คาร์โบไฮเดรต', '1 ทัพพี (60g)', 60, 74, 15.4, 1.6, 0.6, 1, 0.1, 2, 'database'],
+      ['f4', 'ข้าวขาวสวย', 'คาร์โบไฮเดรต', '1 ทัพพี (60g)', 60, 78, 16.9, 1.6, 0.2, 0.2, 0.1, 1, 'database'],
       ['f5', 'ไข่ต้มสุก', 'โปรตีน', '1 ฟอง (50g)', 50, 78, 0.6, 6.3, 5.3, 0, 0.6, 62, 'database'],
       ['f6', 'ส้มตำไทย', 'อาหารไทย', '1 จาน', 200, 160, 26, 4.5, 4.5, 3.2, 16, 950, 'database'],
       ['f7', 'ต้มยำกุ้งน้ำใส', 'อาหารไทย', '1 ถ้วย', 300, 145, 8.5, 18, 4.2, 1.2, 3, 1250, 'database'],
@@ -110,7 +110,26 @@ function initDatabase_() {
       ['f18', 'เวย์โปรตีนไอโซเลท', 'โปรตีน', '1 สกู๊ป (30g)', 30, 115, 2, 25, 0.8, 0, 1, 65, 'database']
     ];
     foodsSheet.getRange(2, 1, seedFoods.length, seedFoods[0].length).setValues(seedFoods);
+  } else {
+    fixRicePortion_(foodsSheet);
   }
+}
+
+// Thai standard rice serving: 1 ทัพพี ≈ 60 g (old seed used 100 g). Only rows still on the old weight change.
+function fixRicePortion_(foodsSheet) {
+  const fixes = {
+    f3: ['1 ทัพพี (60g)', 60, 74, 15.4, 1.6, 0.6, 1, 0.1, 2],
+    f4: ['1 ทัพพี (60g)', 60, 78, 16.9, 1.6, 0.2, 0.2, 0.1, 1],
+  };
+  const lastRow = foodsSheet.getLastRow();
+  if (lastRow < 2) return;
+  const ids = foodsSheet.getRange(2, 1, lastRow - 1, 5).getValues();
+  ids.forEach((row, i) => {
+    const fix = fixes[row[0]];
+    if (fix && Number(row[4]) === 100) {
+      foodsSheet.getRange(i + 2, 4, 1, fix.length).setValues([fix]);
+    }
+  });
 }
 
 function sheetToObjects_(sheet) {
@@ -615,7 +634,7 @@ function saveAiSettings(apiKey, model) {
   return getAiSettings();
 }
 
-function callGemini_(parts, isJson) {
+function callGemini_(parts, isJson, temperature) {
   const props = PropertiesService.getUserProperties();
   const apiKey = props.getProperty('GEMINI_API_KEY');
   if (!apiKey) throw new Error('ยังไม่ได้ตั้งค่า Google Gemini API Key กรุณาไปที่หน้าตั้งค่า');
@@ -639,7 +658,7 @@ function callGemini_(parts, isJson) {
 
   const payload = {
     contents: [{ role: 'user', parts }],
-    generationConfig: { temperature: 0.3 },
+    generationConfig: { temperature: temperature != null ? temperature : 0.3 },
   };
   if (isJson) payload.generationConfig.responseMimeType = 'application/json';
 
@@ -672,11 +691,29 @@ function testGeminiConnection() {
   return { ok: true, model: s.model, reply: ans };
 }
 
+function reconcileAiCalories_(item) {
+  const n = (v) => { const x = parseFloat(v); return isFinite(x) && x > 0 ? x : 0; };
+  const fromMacros = Math.round(n(item.carbsG) * 4 + n(item.proteinG) * 4 + n(item.fatG) * 9);
+  if (fromMacros <= 0) return item;
+  const cal = n(item.calories);
+  if (cal <= 0 || Math.abs(cal - fromMacros) / fromMacros > 0.15) item.calories = fromMacros;
+  return item;
+}
+
 function analyzeFoodTextAI(text) {
-  const prompt = 'คุณคือนักโภชนาการ วิเคราะห์อาหาร: "' + text + '" เป็น JSON เท่านั้น: ' +
-    '{"foodName":"","portionSize":"","estimatedWeightG":0,"calories":0,"carbsG":0,"proteinG":0,"fatG":0,"fiberG":0,"sugarG":0,"sodiumMg":0,"marginOfError":"","confidenceLevel":"medium"}';
-  const raw = callGemini_([{ text: prompt }], true);
-  return JSON.parse(raw.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
+  const prompt = 'คุณคือนักกำหนดอาหารผู้เชี่ยวชาญอาหารไทย ใช้ข้อมูลตารางโภชนาการอาหารไทย (กรมอนามัย/INMUCAL) และ USDA\n' +
+    'วิเคราะห์อาหารทั้งหมดในข้อความ: """' + text + '""" รวมเป็นผลลัพธ์เดียว\n' +
+    'วิธีคำนวณ: 1) ใช้ปริมาณที่ผู้ใช้ระบุเสมอ (จำนวนจาน ฟอง กรัม ขนาดแก้ว) และคูณให้ถูก ' +
+    '2) แยกส่วนประกอบเป็นกรัม รวมน้ำมันปรุง น้ำตาล กะทิ ซอส ' +
+    '3) calories = carbsG*4 + proteinG*4 + fatG*9 ' +
+    '4) ประเมินแบบอาหารร้านทั่วไปในไทย ไม่ใช่สูตรคลีน เว้นแต่ผู้ใช้ระบุ\n' +
+    'ค่าอ้างอิง: ข้าวสวย 1 ทัพพี ≈ 55-60 g ≈ 80 kcal, ข้าว 1 จาน ≈ 160 g ≈ 210 kcal, น้ำมัน 1 ช้อนโต๊ะ ≈ 120 kcal, ' +
+    'อาหารผัดจานเดียวใช้น้ำมัน 1-1.5 ช้อนโต๊ะ, ไข่ดาว ≈ 120-140 kcal, ไข่ต้ม ≈ 75 kcal, กะทิ 100 ml ≈ 200 kcal, ' +
+    'ก๋วยเตี๋ยวน้ำ 1 ชาม ≈ 300-400 kcal, ชาไทย/กาแฟเย็นหวานปกติ 1 แก้ว ≈ 250-400 kcal\n' +
+    'ตอบเป็น JSON เท่านั้น ตัวเลขไม่มีหน่วย: ' +
+    '{"foodName":"","portionSize":"","estimatedWeightG":0,"ingredients":["ส่วนประกอบ น้ำหนัก g"],"carbsG":0,"proteinG":0,"fatG":0,"calories":0,"fiberG":0,"sugarG":0,"sodiumMg":0,"marginOfError":"","confidenceLevel":"medium"}';
+  const raw = callGemini_([{ text: prompt }], true, 0.1);
+  return reconcileAiCalories_(JSON.parse(raw.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim()));
 }
 
 function analyzeFoodImageAI(base64Data, mimeType, note) {

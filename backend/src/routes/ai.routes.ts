@@ -10,6 +10,7 @@ import {
   analyzeFoodFromText,
   analyzeFoodFromImage,
   askNutritionAssistant,
+  ReferenceFood,
 } from '../services/gemini.service';
 import { analyzeWeightTrend } from '../utils/nutrition';
 
@@ -39,6 +40,31 @@ async function resolveUserGeminiConfig(userId: string): Promise<{ apiKey: string
   };
 }
 
+/** Public foods plus the user's own saved foods, given to the AI as reference values. */
+async function loadReferenceFoods(userId: string): Promise<ReferenceFood[]> {
+  try {
+    const res = await getDb().query(
+      `SELECT name, default_portion_size, default_weight_g, calories, carbs_g, protein_g, fat_g
+       FROM foods
+       WHERE (is_public = TRUE OR user_id = $1) AND data_source <> 'ai' AND calories > 0
+       ORDER BY (user_id = $1) DESC NULLS LAST, created_at DESC
+       LIMIT 150`,
+      [userId]
+    );
+    return res.rows.map((r) => ({
+      name: r.name,
+      portion: r.default_portion_size,
+      weightG: Number(r.default_weight_g),
+      calories: Number(r.calories),
+      carbsG: Number(r.carbs_g),
+      proteinG: Number(r.protein_g),
+      fatG: Number(r.fat_g),
+    }));
+  } catch {
+    return [];
+  }
+}
+
 const textSchema = z.object({
   text: z
     .string()
@@ -61,7 +87,8 @@ router.post('/analyze-text', aiApiLimiter, async (req: Request, res: Response) =
 
   try {
     const { apiKey, model } = await resolveUserGeminiConfig(req.user!.userId);
-    const analysis = await analyzeFoodFromText(apiKey, model, parsed.data.text);
+    const referenceFoods = await loadReferenceFoods(req.user!.userId);
+    const analysis = await analyzeFoodFromText(apiKey, model, parsed.data.text, referenceFoods);
     res.json({ analysis, dataSource: 'ai' });
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'ไม่สามารถวิเคราะห์อาหารได้' });
