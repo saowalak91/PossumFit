@@ -3,69 +3,83 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * "Warm Wellness" theme.
+ * "Pastel Bento" theme.
  * Instead of touching every component, the palettes the app already uses are remapped:
  *   slate   -> warm cream / cocoa neutrals
- *   emerald -> matcha latte green (brand / positive)
- *   teal    -> soft green-grey matcha (gradient partner of emerald)
- *   indigo  -> terracotta (primary call-to-action / AI accents)
- * Corners are also a little rounder than Tailwind's defaults.
+ *   emerald -> matcha green (brand / positive; 900 is the sidebar)
+ *   teal    -> green-grey matcha (gradient partner of emerald)
+ *   indigo  -> lavender violet (AI accents)
+ * Extra pastel tile colors: peach, butter.
+ * Corners are rounder than Tailwind's defaults.
  */
 @theme {
   --font-serif: 'Noto Serif Thai', Georgia, serif;
 
   --color-white: #fffdf9;
 
-  --color-slate-50: #fbf6ef;
-  --color-slate-100: #f4ebdf;
-  --color-slate-200: #ebdecd;
-  --color-slate-300: #dcc8b2;
-  --color-slate-400: #a39080;
-  --color-slate-500: #7a6a5d;
-  --color-slate-600: #63554a;
-  --color-slate-700: #4e4239;
-  --color-slate-800: #382f29;
-  --color-slate-900: #29221e;
-  --color-slate-950: #1b1613;
+  --color-slate-50: #faf6ee;
+  --color-slate-100: #f3ede1;
+  --color-slate-200: #efe6d8;
+  --color-slate-300: #e0d3c0;
+  --color-slate-400: #a89a8c;
+  --color-slate-500: #6b5e53;
+  --color-slate-600: #5a4e45;
+  --color-slate-700: #463c35;
+  --color-slate-800: #352d28;
+  --color-slate-900: #2a2420;
+  --color-slate-950: #1b1714;
 
-  --color-emerald-50: #f4f6ee;
-  --color-emerald-100: #e8ecdb;
-  --color-emerald-200: #d5ddbf;
-  --color-emerald-300: #bccb9c;
-  --color-emerald-400: #a1b47c;
-  --color-emerald-500: #869a62;
-  --color-emerald-600: #637648;
-  --color-emerald-700: #536240;
-  --color-emerald-800: #485437;
-  --color-emerald-900: #3c462e;
-  --color-emerald-950: #20261a;
+  --color-emerald-50: #f5f9ea;
+  --color-emerald-100: #e8f1cf;
+  --color-emerald-200: #d7e8a8;
+  --color-emerald-300: #bcd57f;
+  --color-emerald-400: #9cbd5a;
+  --color-emerald-500: #6f9134;
+  --color-emerald-600: #4f6e24;
+  --color-emerald-700: #3d5a1e;
+  --color-emerald-800: #344d19;
+  --color-emerald-900: #2e4318;
+  --color-emerald-950: #1a260d;
 
-  --color-teal-50: #f1f4ee;
-  --color-teal-100: #e2e9dc;
-  --color-teal-200: #c9d6c0;
-  --color-teal-300: #a9bd9d;
-  --color-teal-400: #8ba27f;
-  --color-teal-500: #728867;
-  --color-teal-600: #5d7055;
-  --color-teal-700: #4c5b47;
-  --color-teal-800: #3f4b3c;
-  --color-teal-900: #343e32;
-  --color-teal-950: #1c221b;
+  --color-teal-50: #f2f6ec;
+  --color-teal-100: #e1ebd6;
+  --color-teal-200: #c6d8b4;
+  --color-teal-300: #a3bf8a;
+  --color-teal-400: #82a368;
+  --color-teal-500: #66874f;
+  --color-teal-600: #506d3f;
+  --color-teal-700: #415833;
+  --color-teal-800: #36482b;
+  --color-teal-900: #2d3c24;
+  --color-teal-950: #161f11;
 
-  --color-indigo-50: #fdf1ec;
-  --color-indigo-100: #fbe4d6;
-  --color-indigo-200: #f6c9b6;
-  --color-indigo-300: #eea68c;
-  --color-indigo-400: #e07a5f;
-  --color-indigo-500: #cc5a3c;
-  --color-indigo-600: #b4432a;
-  --color-indigo-700: #8f3320;
-  --color-indigo-800: #6e2a19;
-  --color-indigo-900: #4f1f13;
-  --color-indigo-950: #2e110a;
+  --color-indigo-50: #f4f1fc;
+  --color-indigo-100: #e2dbf6;
+  --color-indigo-200: #cdc2ef;
+  --color-indigo-300: #ab9be0;
+  --color-indigo-400: #9a88da;
+  --color-indigo-500: #6a52b3;
+  --color-indigo-600: #574299;
+  --color-indigo-700: #46357d;
+  --color-indigo-800: #372a63;
+  --color-indigo-900: #2a2050;
+  --color-indigo-950: #1a1433;
 
-  --radius-xl: 0.875rem;
-  --radius-2xl: 1.5rem;
+  --color-peach-50: #fff5ee;
+  --color-peach-100: #ffe8da;
+  --color-peach-200: #ffd9c4;
+  --color-peach-300: #f5b899;
+  --color-peach-600: #b8562e;
+  --color-peach-800: #6e4130;
+  --color-peach-900: #3a1f12;
+
+  --color-butter-100: #fdf3cf;
+  --color-butter-200: #fbe7a1;
+  --color-butter-800: #5c4300;
+  --color-butter-900: #3d2d00;
+
+  --radius-xl: 1rem;
+  --radius-2xl: 1.75rem;
 }
 
 body {

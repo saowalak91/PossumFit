@@ -71,6 +71,7 @@ export function App() {
     return <AuthPage onSuccess={setUser} />;
   }
 
+  // Pill tabs for the top bar on phones and tablets
   const navButton = (item: (typeof NAV_ITEMS)[number]) => {
     const Icon = item.icon;
     const active = activeTab === item.id;
@@ -81,7 +82,7 @@ export function App() {
         aria-current={active ? 'page' : undefined}
         className={`shrink-0 flex items-center gap-2 px-4 py-2 rounded-full text-sm transition ${
           active
-            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold shadow-sm'
+            ? 'bg-emerald-900 text-emerald-50 font-semibold dark:bg-emerald-200 dark:text-emerald-950'
             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
         }`}
       >
@@ -91,18 +92,80 @@ export function App() {
     );
   };
 
+  // Rows for the dark green sidebar on large screens
+  const sideButton = (item: (typeof NAV_ITEMS)[number]) => {
+    const Icon = item.icon;
+    const active = activeTab === item.id;
+    return (
+      <button
+        key={item.id}
+        onClick={() => setActiveTab(item.id)}
+        aria-current={active ? 'page' : undefined}
+        className={`w-full min-h-11 flex items-center gap-3 px-4 rounded-2xl text-[15px] text-left transition ${
+          active
+            ? 'bg-slate-50 text-emerald-900 font-semibold'
+            : 'text-emerald-100 hover:bg-white/10 hover:text-white'
+        }`}
+      >
+        <Icon className="w-5 h-5 shrink-0" />
+        {item.label}
+      </button>
+    );
+  };
+
+  const iconButtonDark =
+    'w-10 h-10 rounded-full flex items-center justify-center text-emerald-100 hover:bg-white/10 hover:text-white transition';
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 lg:flex lg:items-start lg:gap-6 lg:p-6">
+      {/* Sidebar: large screens */}
+      <aside className="hidden lg:flex flex-col w-64 shrink-0 sticky top-6 h-[calc(100vh-3rem)] bg-emerald-900 dark:bg-emerald-950 rounded-[1.75rem] p-4">
+        <button
+          onClick={() => setActiveTab('dashboard')}
+          className="flex items-center gap-2.5 px-3 pt-2 pb-6"
+        >
+          <Logo className="w-9 h-9" />
+          <span className="font-serif font-bold text-xl tracking-tight text-emerald-50">PossumFit</span>
+        </button>
+
+        <nav aria-label="เมนูหลัก" className="flex flex-col gap-1">
+          {NAV_ITEMS.map(sideButton)}
+        </nav>
+
+        <div className="mt-auto pt-4 border-t border-white/10 flex items-center gap-1">
+          <button
+            onClick={() => setActiveTab('settings')}
+            className={`flex-1 min-w-0 flex items-center gap-2.5 px-2 py-1.5 rounded-2xl text-left transition ${
+              activeTab === 'settings' ? 'bg-slate-50 text-emerald-900' : 'text-emerald-50 hover:bg-white/10'
+            }`}
+            aria-label={`ตั้งค่าบัญชีของ ${user.displayName}`}
+            title={`${user.displayName} · ${user.email}`}
+          >
+            <span className="w-9 h-9 shrink-0 rounded-full bg-emerald-200 text-emerald-900 flex items-center justify-center font-bold text-sm">
+              {user.displayName.slice(0, 1).toUpperCase()}
+            </span>
+            <span className="truncate text-sm font-medium">{user.displayName}</span>
+          </button>
+          <button
+            onClick={() => setDarkMode(!darkMode)}
+            className={iconButtonDark}
+            aria-label={darkMode ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'}
+          >
+            {darkMode ? <Sun className="w-5 h-5 text-amber-300" /> : <Moon className="w-5 h-5" />}
+          </button>
+          <button onClick={handleLogout} className={iconButtonDark} aria-label="ออกจากระบบ" title="ออกจากระบบ">
+            <LogOut className="w-5 h-5" />
+          </button>
+        </div>
+      </aside>
+
+      {/* Top bar: phones and tablets */}
+      <header className="lg:hidden sticky top-0 z-30 bg-slate-50/90 dark:bg-slate-950/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+        <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <button onClick={() => setActiveTab('dashboard')} className="flex items-center gap-2.5 shrink-0">
             <Logo className="w-9 h-9" />
             <span className="font-serif font-bold text-xl tracking-tight">PossumFit</span>
           </button>
-
-          <nav className="hidden lg:flex items-center gap-1 p-1 rounded-full bg-slate-100 dark:bg-slate-800/70">
-            {NAV_ITEMS.map(navButton)}
-          </nav>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
@@ -116,8 +179,8 @@ export function App() {
               onClick={() => setActiveTab('settings')}
               className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm transition ${
                 activeTab === 'settings'
-                  ? 'bg-emerald-600 text-white ring-4 ring-emerald-600/20'
-                  : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-100 hover:ring-4 hover:ring-slate-200 dark:hover:ring-slate-700'
+                  ? 'bg-emerald-900 text-emerald-50 ring-4 ring-emerald-900/20'
+                  : 'bg-emerald-200 text-emerald-900 hover:ring-4 hover:ring-emerald-200/60'
               }`}
               aria-label={`ตั้งค่าบัญชีของ ${user.displayName}`}
               title={`${user.displayName} · ${user.email}`}
@@ -135,13 +198,13 @@ export function App() {
           </div>
         </div>
 
-        {/* Tab bar for smaller screens: scrolls horizontally */}
-        <nav className="lg:hidden no-scrollbar overflow-x-auto border-t border-slate-200/70 dark:border-slate-800">
+        {/* Tab bar: scrolls horizontally */}
+        <nav aria-label="เมนูหลัก" className="no-scrollbar overflow-x-auto border-t border-slate-200/70 dark:border-slate-800">
           <div className="flex gap-1 px-3 py-2 w-max">{NAV_ITEMS.map(navButton)}</div>
         </nav>
       </header>
 
-      <main className="max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
+      <main className="flex-1 min-w-0 max-w-6xl mx-auto w-full p-4 sm:p-6 lg:p-0 lg:pt-2">
         {activeTab === 'dashboard' && <DashboardPage user={user} onNavigate={setActiveTab} />}
         {activeTab === 'diary' && <FoodDiaryPage />}
         {activeTab === 'weight' && <WeightTrackingPage />}

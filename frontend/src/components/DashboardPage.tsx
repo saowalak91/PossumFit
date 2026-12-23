@@ -110,7 +110,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
           Math.max(0.1, data.totals.proteinG * 4),
           Math.max(0.1, data.totals.fatG * 9),
         ],
-        backgroundColor: ['#d9a441', '#637648', '#e07a5f'],
+        backgroundColor: ['#d9a441', '#4f6e24', '#9a88da'],
         borderWidth: 0,
       },
     ],
@@ -201,7 +201,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
           />
           <button
             onClick={() => onNavigate('diary')}
-            className="px-5 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition"
+            className="px-5 py-2.5 rounded-full bg-emerald-900 hover:bg-emerald-800 text-emerald-50 dark:bg-emerald-200 dark:text-emerald-950 dark:hover:bg-emerald-300 text-sm font-semibold transition"
           >
             + เพิ่มมื้ออาหาร
           </button>
@@ -210,21 +210,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
 
       {/* Energy / Weight-style summary cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-[1.75rem] border border-slate-200 dark:border-slate-800 flex flex-col gap-3">
-          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">พลังงานวันนี้</p>
+        <div className="bg-emerald-200 text-emerald-950 dark:bg-emerald-950/70 dark:text-emerald-50 p-6 rounded-[1.75rem] flex flex-col gap-3">
+          <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-200">พลังงานวันนี้</p>
           <p className="flex items-baseline gap-1.5">
             <span className="font-serif text-4xl font-bold">{data.totals.calories.toLocaleString()}</span>
-            <span className="text-slate-500 dark:text-slate-400">
+            <span className="text-emerald-900 dark:text-emerald-200">
               / {data.targets.targetCalories.toLocaleString()} kcal
             </span>
           </p>
-          <div className="h-3.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div className="h-3.5 bg-white/60 dark:bg-black/30 rounded-full overflow-hidden">
             <div
-              className={`h-full rounded-full transition-all duration-500 ${isOver ? 'bg-rose-500' : 'bg-indigo-400'}`}
+              className={`h-full rounded-full transition-all duration-500 ${isOver ? 'bg-rose-500' : 'bg-emerald-800 dark:bg-emerald-300'}`}
               style={{ width: `${calPct}%` }}
             />
           </div>
-          <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex justify-between text-xs text-emerald-900 dark:text-emerald-200">
             <span>TDEE {data.targets.tdee.toLocaleString()}</span>
             <span>
               Deficit จริง{' '}
@@ -233,50 +233,50 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-[1.75rem] border border-slate-200 dark:border-slate-800 flex flex-col gap-3">
-          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">คะแนนสมดุลอาหาร</p>
+        <div className="bg-butter-200 text-butter-900 dark:bg-butter-900/60 dark:text-butter-100 p-6 rounded-[1.75rem] flex flex-col gap-3">
+          <p className="text-sm font-semibold text-butter-800 dark:text-butter-200">คะแนนสมดุลอาหาร</p>
           <p className="flex items-baseline gap-1.5">
             <span className="font-serif text-4xl font-bold">{data.quality.balanceScore}</span>
-            <span className="text-slate-500 dark:text-slate-400">/ 100 · {data.quality.qualityLabel}</span>
+            <span className="text-butter-800 dark:text-butter-200">/ 100 · {data.quality.qualityLabel}</span>
           </p>
-          <div className="h-3.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div className="h-3.5 bg-white/60 dark:bg-black/30 rounded-full overflow-hidden">
             <div
-              className="h-full rounded-full bg-emerald-600 transition-all duration-500"
+              className="h-full rounded-full bg-butter-800 dark:bg-butter-200 transition-all duration-500"
               style={{ width: `${data.quality.balanceScore}%` }}
             />
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-butter-800 dark:text-butter-200">
             ใยอาหาร {data.totals.fiberG} g · น้ำตาล {data.totals.sugarG} g · โซเดียม{' '}
             {data.totals.sodiumMg.toLocaleString()} mg
           </p>
         </div>
 
-        <div className="bg-emerald-600 dark:bg-emerald-800 text-white p-6 rounded-[1.75rem] flex flex-col gap-3">
-          <p className="text-sm font-semibold text-emerald-100 flex items-center gap-1.5">
+        <div className="bg-sky-100 text-sky-950 dark:bg-sky-950/60 dark:text-sky-50 p-6 rounded-[1.75rem] flex flex-col gap-3">
+          <p className="text-sm font-semibold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
             <Droplets className="w-4 h-4" /> ดื่มน้ำ
           </p>
           <p className="flex items-baseline gap-1.5">
             <span className="font-serif text-4xl font-bold">{(data.metrics.waterMl / 1000).toFixed(1)}</span>
-            <span className="text-emerald-100">/ {(waterTargetMl / 1000).toFixed(1)} ลิตร</span>
+            <span className="text-sky-900 dark:text-sky-200">/ {(waterTargetMl / 1000).toFixed(1)} ลิตร</span>
           </p>
-          <div className="h-3.5 bg-black/15 rounded-full overflow-hidden">
-            <div className="h-full rounded-full bg-indigo-200 transition-all duration-500" style={{ width: `${waterPct}%` }} />
+          <div className="h-3.5 bg-white/60 dark:bg-black/30 rounded-full overflow-hidden">
+            <div className="h-full rounded-full bg-sky-600 dark:bg-sky-300 transition-all duration-500" style={{ width: `${waterPct}%` }} />
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-emerald-100">
+            <span className="text-xs text-sky-900 dark:text-sky-200">
               {glassesLeft > 0 ? `อีก ${glassesLeft} แก้วก็ถึงเป้า` : 'ถึงเป้าแล้ว เยี่ยมมาก!'}
             </span>
             <div className="flex gap-1.5">
               <button
                 onClick={() => updateMetrics(Math.max(0, data.metrics.waterMl - 250), undefined)}
-                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center"
+                className="w-8 h-8 rounded-full bg-white/60 hover:bg-white dark:bg-white/10 dark:hover:bg-white/20 flex items-center justify-center"
                 aria-label="ลด 250 ml"
               >
                 <Minus className="w-4 h-4" />
               </button>
               <button
                 onClick={() => updateMetrics(data.metrics.waterMl + 250, undefined)}
-                className="px-3 h-8 rounded-full bg-white text-emerald-700 text-xs font-bold flex items-center gap-1"
+                className="px-3 h-8 rounded-full bg-sky-900 text-white dark:bg-sky-200 dark:text-sky-950 text-xs font-bold flex items-center gap-1"
                 aria-label="เพิ่ม 250 ml"
               >
                 <Plus className="w-3.5 h-3.5" /> 250 ml
@@ -293,7 +293,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
           {meals.map((m) => (
             <div
               key={m.type}
-              className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col gap-2"
+              className="bg-white dark:bg-slate-900 p-4 rounded-2xl flex flex-col gap-2"
             >
               <span className={`self-start text-xs font-semibold px-2.5 py-0.5 rounded-full ${MEAL_STYLE[m.type].chip}`}>
                 {MEAL_STYLE[m.type].label}
@@ -318,7 +318,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
 
       {/* Macros + Donut Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        <div className="lg:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
+        <div className="lg:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-[1.75rem] space-y-5">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-bold">สารอาหารหลัก</h2>
             <span className="text-xs text-slate-500">เป้าหมาย / กินแล้ว / เหลือ</span>
@@ -356,21 +356,28 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
         </div>
 
         {/* Donut Chart + Quality Score */}
-        <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+        <div className="bg-indigo-100 text-indigo-950 dark:bg-indigo-950/60 dark:text-indigo-50 p-6 rounded-[1.75rem] flex flex-col justify-between">
           <div>
             <h2 className="text-xl font-bold mb-3">สัดส่วนพลังงานวันนี้</h2>
             <div className="w-48 h-48 mx-auto">
               <Doughnut
                 data={macroChartData}
                 options={{
-                  plugins: { legend: { position: 'bottom' } },
+                  plugins: {
+                    legend: {
+                      position: 'bottom',
+                      labels: {
+                        color: document.documentElement.classList.contains('dark') ? '#e2dbf6' : '#2a2050',
+                      },
+                    },
+                  },
                   cutout: '65%',
                 }}
               />
             </div>
           </div>
 
-          <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800">
+          <div className="mt-5 pt-4 border-t border-indigo-200 dark:border-indigo-900">
             <div className="flex items-center justify-between mb-2">
               <span className="text-sm font-semibold">คำแนะนำวันนี้</span>
             </div>
@@ -399,7 +406,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
             </div>
             <button
               onClick={() => onNavigate('ai')}
-              className="mt-3 w-full py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition"
+              className="mt-3 w-full min-h-11 py-2 rounded-full bg-indigo-900 text-white dark:bg-indigo-200 dark:text-indigo-950 text-sm font-semibold flex items-center justify-center gap-1.5 hover:bg-indigo-800 dark:hover:bg-indigo-100 transition"
             >
               <Sparkles className="w-4 h-4" />
               ขอคำแนะนำจาก AI Nutrition Assistant
