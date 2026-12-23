@@ -28,7 +28,7 @@ ChartJS.register(
 type DayStatus = 'on' | 'over' | 'under';
 
 const STATUS: Record<DayStatus, { label: string; color: string; dot: string; text: string }> = {
-  on: { label: 'อยู่ในเป้า', color: '#5b8a6b', dot: 'bg-emerald-500', text: 'text-emerald-700 dark:text-emerald-300' },
+  on: { label: 'อยู่ในเป้า', color: '#869a62', dot: 'bg-emerald-500', text: 'text-emerald-700 dark:text-emerald-300' },
   over: { label: 'กินเกินเป้า', color: '#dc2626', dot: 'bg-red-600', text: 'text-red-600 dark:text-red-400' },
   under: { label: 'กินน้อยกว่าเป้า', color: '#d9a441', dot: 'bg-[#d9a441]', text: 'text-amber-700 dark:text-amber-300' },
 };

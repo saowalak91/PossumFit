@@ -110,7 +110,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
           Math.max(0.1, data.totals.proteinG * 4),
           Math.max(0.1, data.totals.fatG * 9),
         ],
-        backgroundColor: ['#d9a441', '#4d7360', '#e07a5f'],
+        backgroundColor: ['#d9a441', '#637648', '#e07a5f'],
         borderWidth: 0,
       },
     ],

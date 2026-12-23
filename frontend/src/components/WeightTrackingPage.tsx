@@ -413,8 +413,8 @@ export const WeightTrackingPage: React.FC = () => {
         label:
           view === 'day' ? 'น้ำหนักจริง (kg)' : view === 'week' ? 'เฉลี่ยรายสัปดาห์ (kg)' : 'เฉลี่ยรายเดือน (kg)',
         data: groups.map((g) => g.avg),
-        borderColor: '#4d7360',
-        backgroundColor: '#4d7360',
+        borderColor: '#637648',
+        backgroundColor: '#637648',
         pointRadius: groups.length > 60 ? 0 : 3,
         tension: 0.25,
       },

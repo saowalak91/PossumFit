@@ -6,8 +6,8 @@
  * "Warm Wellness" theme.
  * Instead of touching every component, the palettes the app already uses are remapped:
  *   slate   -> warm cream / cocoa neutrals
- *   emerald -> sage green (brand / positive)
- *   teal    -> deep sage (gradient partner of emerald)
+ *   emerald -> matcha latte green (brand / positive)
+ *   teal    -> soft green-grey matcha (gradient partner of emerald)
  *   indigo  -> terracotta (primary call-to-action / AI accents)
  * Corners are also a little rounder than Tailwind's defaults.
  */
@@ -28,29 +28,29 @@
   --color-slate-900: #29221e;
   --color-slate-950: #1b1613;
 
-  --color-emerald-50: #eef4ef;
-  --color-emerald-100: #e0ebe1;
-  --color-emerald-200: #c4d9c8;
-  --color-emerald-300: #9fc0a7;
-  --color-emerald-400: #78a385;
-  --color-emerald-500: #5b8a6b;
-  --color-emerald-600: #4d7360;
-  --color-emerald-700: #3f5f4f;
-  --color-emerald-800: #345043;
-  --color-emerald-900: #2a4237;
-  --color-emerald-950: #17261f;
+  --color-emerald-50: #f4f6ee;
+  --color-emerald-100: #e8ecdb;
+  --color-emerald-200: #d5ddbf;
+  --color-emerald-300: #bccb9c;
+  --color-emerald-400: #a1b47c;
+  --color-emerald-500: #869a62;
+  --color-emerald-600: #637648;
+  --color-emerald-700: #536240;
+  --color-emerald-800: #485437;
+  --color-emerald-900: #3c462e;
+  --color-emerald-950: #20261a;
 
-  --color-teal-50: #ecf2ee;
-  --color-teal-100: #d9e6dd;
-  --color-teal-200: #b7cfbe;
-  --color-teal-300: #8fb29a;
-  --color-teal-400: #6b9479;
-  --color-teal-500: #527b63;
-  --color-teal-600: #426652;
-  --color-teal-700: #365445;
-  --color-teal-800: #2d4539;
-  --color-teal-900: #24382e;
-  --color-teal-950: #14211a;
+  --color-teal-50: #f1f4ee;
+  --color-teal-100: #e2e9dc;
+  --color-teal-200: #c9d6c0;
+  --color-teal-300: #a9bd9d;
+  --color-teal-400: #8ba27f;
+  --color-teal-500: #728867;
+  --color-teal-600: #5d7055;
+  --color-teal-700: #4c5b47;
+  --color-teal-800: #3f4b3c;
+  --color-teal-900: #343e32;
+  --color-teal-950: #1c221b;
 
   --color-indigo-50: #fdf1ec;
   --color-indigo-100: #fbe4d6;
