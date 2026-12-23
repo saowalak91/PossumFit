@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
+  CalendarHeart,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -20,12 +21,14 @@ import { ReportsPage } from './components/ReportsPage';
 import { AiAssistantPage } from './components/AiAssistantPage';
 import { ProfilePage } from './components/ProfilePage';
 import { SettingsPage } from './components/SettingsPage';
+import { CyclePage } from './components/CyclePage';
 import { Logo } from './components/Logo';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'ภาพรวม', icon: LayoutDashboard },
   { id: 'diary', label: 'บันทึกอาหาร', icon: BookOpen },
   { id: 'weight', label: 'น้ำหนัก', icon: Scale },
+  { id: 'cycle', label: 'รอบเดือน', icon: CalendarHeart },
   { id: 'reports', label: 'รายงาน', icon: BarChart3 },
   { id: 'ai', label: 'ผู้ช่วย AI', icon: Sparkles },
   { id: 'profile', label: 'ข้อมูลส่วนตัว', icon: UserIcon },
@@ -208,6 +211,7 @@ export function App() {
         {activeTab === 'dashboard' && <DashboardPage user={user} onNavigate={setActiveTab} />}
         {activeTab === 'diary' && <FoodDiaryPage />}
         {activeTab === 'weight' && <WeightTrackingPage />}
+        {activeTab === 'cycle' && <CyclePage />}
         {activeTab === 'reports' && <ReportsPage />}
         {activeTab === 'ai' && <AiAssistantPage onNavigate={setActiveTab} />}
         {activeTab === 'profile' && <ProfilePage />}

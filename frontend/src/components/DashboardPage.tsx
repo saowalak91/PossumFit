@@ -3,6 +3,7 @@ import { Doughnut } from 'react-chartjs-2';
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
 import {
   Activity,
+  Footprints,
   AlertTriangle,
   CheckCircle2,
   Droplets,
@@ -29,12 +30,15 @@ const MEAL_STYLE: Record<MealType, { label: string; chip: string }> = {
   beverage: { label: 'เครื่องดื่ม', chip: 'bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200' },
 };
 
+const STEP_GOAL = 8000;
+
 export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }) => {
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [data, setData] = useState<DiaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activityInput, setActivityInput] = useState('');
+  const [stepsInput, setStepsInput] = useState('');
 
   const loadDashboard = async () => {
     setLoading(true);
@@ -43,6 +47,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
       const res = await apiRequest<DiaryResponse>(`/diary?date=${date}`);
       setData(res);
       setActivityInput(String(res.metrics.activityCaloriesBurned));
+      setStepsInput(res.metrics.steps ? String(res.metrics.steps) : '');
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -54,27 +59,26 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
     loadDashboard();
   }, [date]);
 
-  const updateMetrics = async (waterMl?: number, activityCaloriesBurned?: number) => {
+  const updateMetrics = async (change: {
+    waterMl?: number;
+    activityCaloriesBurned?: number;
+    steps?: number;
+  }) => {
     if (!data) return;
     try {
-      const res = await apiRequest<{ waterMl: number; activityCaloriesBurned: number }>(
-        '/diary/daily-metrics',
-        {
-          method: 'PUT',
-          body: JSON.stringify({
-            logDate: date,
-            waterMl,
-            activityCaloriesBurned,
-          }),
-        }
-      );
+      const res = await apiRequest<DiaryResponse['metrics']>('/diary/daily-metrics', {
+        method: 'PUT',
+        body: JSON.stringify({ logDate: date, ...change }),
+      });
       setData({
         ...data,
         metrics: {
           waterMl: res.waterMl,
           activityCaloriesBurned: res.activityCaloriesBurned,
+          steps: res.steps,
         },
       });
+      if (change.steps !== undefined) setStepsInput(res.steps ? String(res.steps) : '');
     } catch (err: any) {
       setError(err.message);
     }
@@ -146,6 +150,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
   const waterTargetMl = 2000;
   const waterPct = Math.min(100, Math.round((data.metrics.waterMl / waterTargetMl) * 100));
   const glassesLeft = Math.max(0, Math.ceil((waterTargetMl - data.metrics.waterMl) / 250));
+  const steps = data.metrics.steps || 0;
+  const stepsPct = Math.min(100, Math.round((steps / STEP_GOAL) * 100));
+  // Rough averages: ~0.04 kcal and ~0.7 m per step for an adult walking.
+  const stepsKcal = Math.round(steps * 0.04);
+  const stepsKm = (steps * 0.0007).toFixed(1);
+  const saveSteps = () => {
+    const n = Math.round(Number(stepsInput.replace(/,/g, '')));
+    if (Number.isFinite(n) && n >= 0 && n <= 200000) updateMetrics({ steps: n });
+  };
   const dateLabel = new Date(`${date}T00:00:00`).toLocaleDateString('th-TH', {
     weekday: 'long',
     day: 'numeric',
@@ -209,7 +222,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
       </div>
 
       {/* Energy / Weight-style summary cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
         <div className="bg-emerald-200 text-emerald-950 dark:bg-emerald-950/70 dark:text-emerald-50 p-6 rounded-[1.75rem] flex flex-col gap-3">
           <p className="text-sm font-semibold text-emerald-900 dark:text-emerald-200">พลังงานวันนี้</p>
           <p className="flex items-baseline gap-1.5">
@@ -268,14 +281,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
             </span>
             <div className="flex gap-1.5">
               <button
-                onClick={() => updateMetrics(Math.max(0, data.metrics.waterMl - 250), undefined)}
+                onClick={() => updateMetrics({ waterMl: Math.max(0, data.metrics.waterMl - 250) })}
                 className="w-8 h-8 rounded-full bg-white/60 hover:bg-white dark:bg-white/10 dark:hover:bg-white/20 flex items-center justify-center"
                 aria-label="ลด 250 ml"
               >
                 <Minus className="w-4 h-4" />
               </button>
               <button
-                onClick={() => updateMetrics(data.metrics.waterMl + 250, undefined)}
+                onClick={() => updateMetrics({ waterMl: data.metrics.waterMl + 250 })}
                 className="px-3 h-8 rounded-full bg-sky-900 text-white dark:bg-sky-200 dark:text-sky-950 text-xs font-bold flex items-center gap-1"
                 aria-label="เพิ่ม 250 ml"
               >
@@ -283,6 +296,50 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
               </button>
             </div>
           </div>
+        </div>
+
+        <div className="bg-peach-100 text-peach-900 dark:bg-peach-900/50 dark:text-peach-50 p-6 rounded-[1.75rem] flex flex-col gap-3">
+          <p className="text-sm font-semibold text-peach-800 dark:text-peach-200 flex items-center gap-1.5">
+            <Footprints className="w-4 h-4" /> ก้าวเดิน
+          </p>
+          <p className="flex items-baseline gap-1.5">
+            <span className="font-serif text-4xl font-bold">{steps.toLocaleString()}</span>
+            <span className="text-peach-800 dark:text-peach-200">/ {STEP_GOAL.toLocaleString()} ก้าว</span>
+          </p>
+          <div className="h-3.5 bg-white/60 dark:bg-black/30 rounded-full overflow-hidden">
+            <div
+              className="h-full rounded-full bg-peach-600 dark:bg-peach-300 transition-all duration-500"
+              style={{ width: `${stepsPct}%` }}
+            />
+          </div>
+          <p className="text-xs text-peach-800 dark:text-peach-200">
+            ≈ {stepsKm} km · เผาผลาญ ≈ {stepsKcal.toLocaleString()} kcal
+          </p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveSteps();
+            }}
+            className="flex items-center gap-1.5"
+          >
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={200000}
+              value={stepsInput}
+              onChange={(e) => setStepsInput(e.target.value)}
+              placeholder="จำนวนก้าว"
+              aria-label="จำนวนก้าววันนี้"
+              className="flex-1 min-w-0 h-8 px-3 rounded-full bg-white/70 dark:bg-white/10 text-sm placeholder:text-peach-800/60 dark:placeholder:text-peach-200/60"
+            />
+            <button
+              type="submit"
+              className="px-3 h-8 rounded-full bg-peach-800 text-white dark:bg-peach-200 dark:text-peach-900 text-xs font-bold"
+            >
+              บันทึก
+            </button>
+          </form>
         </div>
       </div>
 
@@ -346,7 +403,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ user, onNavigate }
               />
               <span className="text-xs text-slate-500">kcal</span>
               <button
-                onClick={() => updateMetrics(undefined, Number(activityInput) || 0)}
+                onClick={() => updateMetrics({ activityCaloriesBurned: Number(activityInput) || 0 })}
                 className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-700 text-white text-xs font-medium"
               >
                 บันทึก

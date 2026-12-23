@@ -30,12 +30,17 @@ Authentication: `Authorization: Bearer <JWT_TOKEN>` (required on all endpoints e
 - `PUT /api/diary/:id` — Update a food log entry.
 - `DELETE /api/diary/:id` — Delete a food log entry.
 - `POST /api/diary/copy` — Body: `{ fromDate, toDate }` — Copy all food logs from another date.
-- `PUT /api/diary/daily-metrics` — Body: `{ logDate, waterMl?, activityCaloriesBurned? }`
+- `PUT /api/diary/daily-metrics` — Body: `{ logDate, waterMl?, activityCaloriesBurned?, steps? }` (`GET /api/diary` returns `metrics.steps`)
 
 ## Weight Tracking
 - `GET /api/weight` — Returns weight logs, 7-day rolling average series, weekly rate trend, BMI, and TDEE delta.
 - `POST /api/weight` — Upsert weight log for a date (`{ logDate, weightKg, note? }`) and sync latest weight to profile.
 - `DELETE /api/weight/:id` — Delete a weight log.
+
+## Menstrual Cycle
+- `GET /api/cycle?today=YYYY-MM-DD` — `{ periods[], prediction }`; prediction has avg cycle/period length, current cycle day, next period, ovulation and fertile window, late/irregular flags.
+- `POST /api/cycle` — Body: `{ startDate, endDate?, flow: light|medium|heavy, symptoms[], note? }`
+- `PUT /api/cycle/:id` — same body. `DELETE /api/cycle/:id`.
 
 ## Reports
 - `GET /api/reports?period=weekly|monthly&endDate=YYYY-MM-DD` — Returns calorie/macro averages, adherence counts (on target / over / under), consistency %, weight start vs latest, estimated deficit, strengths, and improvements.

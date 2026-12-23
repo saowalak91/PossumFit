@@ -14,6 +14,7 @@ import weightRoutes from './routes/weight.routes';
 import reportsRoutes from './routes/reports.routes';
 import settingsRoutes from './routes/settings.routes';
 import aiRoutes from './routes/ai.routes';
+import cycleRoutes from './routes/cycle.routes';
 
 export function createApp() {
   const app = express();
@@ -44,6 +45,7 @@ export function createApp() {
   app.use('/api/reports', reportsRoutes);
   app.use('/api/settings', settingsRoutes);
   app.use('/api/ai', aiRoutes);
+  app.use('/api/cycle', cycleRoutes);
 
   // Serve built React frontend in single-service production deployment
   const frontendDist = [

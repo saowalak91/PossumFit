@@ -90,6 +90,7 @@ export interface DiaryResponse {
   metrics: {
     waterMl: number;
     activityCaloriesBurned: number;
+    steps: number;
   };
   targets: {
     tdee: number;

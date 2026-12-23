@@ -33,6 +33,7 @@ const dailyMetricsSchema = z.object({
   logDate: z.string().regex(dateRegex),
   waterMl: z.coerce.number().int().min(0).max(20000).optional(),
   activityCaloriesBurned: z.coerce.number().int().min(0).max(10000).optional(),
+  steps: z.coerce.number().int().min(0).max(200000).optional(),
 });
 
 const copyDiarySchema = z.object({
@@ -54,7 +55,7 @@ router.get('/', async (req: Request, res: Response) => {
       [req.user!.userId, date]
     ),
     db.query(
-      'SELECT water_ml, activity_calories_burned FROM daily_metrics WHERE user_id = $1 AND log_date = $2',
+      'SELECT water_ml, activity_calories_burned, steps FROM daily_metrics WHERE user_id = $1 AND log_date = $2',
       [req.user!.userId, date]
     ),
     db.query('SELECT * FROM user_profiles WHERE user_id = $1', [req.user!.userId]),
@@ -73,7 +74,7 @@ router.get('/', async (req: Request, res: Response) => {
     { calories: 0, carbsG: 0, proteinG: 0, fatG: 0, fiberG: 0, sugarG: 0, sodiumMg: 0 }
   );
 
-  const metrics = metricsRes.rows[0] ?? { water_ml: 0, activity_calories_burned: 0 };
+  const metrics = metricsRes.rows[0] ?? { water_ml: 0, activity_calories_burned: 0, steps: 0 };
   let targets = {
     tdee: 2000,
     targetCalories: 1500,
@@ -124,6 +125,7 @@ router.get('/', async (req: Request, res: Response) => {
     metrics: {
       waterMl: Number(metrics.water_ml),
       activityCaloriesBurned: Number(metrics.activity_calories_burned),
+      steps: Number(metrics.steps ?? 0),
     },
     targets,
     actualDeficit: Math.round(targets.tdee - totals.calories),
@@ -179,28 +181,30 @@ router.put('/daily-metrics', async (req: Request, res: Response) => {
     return;
   }
 
-  const { logDate, waterMl, activityCaloriesBurned } = parsed.data;
+  const { logDate, waterMl, activityCaloriesBurned, steps } = parsed.data;
   const db = getDb();
   const existing = await db.query(
-    'SELECT water_ml, activity_calories_burned FROM daily_metrics WHERE user_id = $1 AND log_date = $2',
+    'SELECT water_ml, activity_calories_burned, steps FROM daily_metrics WHERE user_id = $1 AND log_date = $2',
     [req.user!.userId, logDate]
   );
 
   const nextWater = waterMl ?? Number(existing.rows[0]?.water_ml ?? 0);
   const nextActivity =
     activityCaloriesBurned ?? Number(existing.rows[0]?.activity_calories_burned ?? 0);
+  const nextSteps = steps ?? Number(existing.rows[0]?.steps ?? 0);
 
   await db.query(
-    `INSERT INTO daily_metrics (user_id, log_date, water_ml, activity_calories_burned, updated_at)
-     VALUES ($1, $2, $3, $4, NOW())
+    `INSERT INTO daily_metrics (user_id, log_date, water_ml, activity_calories_burned, steps, updated_at)
+     VALUES ($1, $2, $3, $4, $5, NOW())
      ON CONFLICT (user_id, log_date) DO UPDATE SET
        water_ml = EXCLUDED.water_ml,
        activity_calories_burned = EXCLUDED.activity_calories_burned,
+       steps = EXCLUDED.steps,
        updated_at = NOW()`,
-    [req.user!.userId, logDate, nextWater, nextActivity]
+    [req.user!.userId, logDate, nextWater, nextActivity, nextSteps]
   );
 
-  res.json({ logDate, waterMl: nextWater, activityCaloriesBurned: nextActivity });
+  res.json({ logDate, waterMl: nextWater, activityCaloriesBurned: nextActivity, steps: nextSteps });
 });
 
 router.post('/copy', async (req: Request, res: Response) => {
