@@ -49,7 +49,7 @@ Authentication: `Authorization: Bearer <JWT_TOKEN>` (required on all endpoints e
 - `PUT /api/cycle/:id` — same body. `DELETE /api/cycle/:id`.
 
 ## Reports
-- `GET /api/reports?period=weekly|monthly&endDate=YYYY-MM-DD` — Returns calorie/macro averages, adherence counts (on target / over / under), consistency %, weight start vs latest, estimated deficit, strengths, and improvements.
+- `GET /api/reports?period=weekly|monthly&endDate=YYYY-MM-DD` — `endDate` is the client's local date. Returns `headline`, `targets`, `averages`, `adherence`, `activity` (steps, exercise, water), `energy` (daily balance, projected kg/month), `weight`, `grades` (eating / protein / movement: good|ok|poor|none), `strengths`, `improvements`, and `days[]` with one entry per date (food, steps, exercise, status).
 
 ## Google Gemini AI Integration (Rate Limited)
 - `POST /api/ai/analyze-text` — Body: `{ text }` -> Structured Thai food nutrition estimate with margin of error & assumptions.
