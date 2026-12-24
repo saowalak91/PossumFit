@@ -1,31 +1,28 @@
-databases:
-  - name: possumfit-db
-    plan: free
-    databaseName: possumfit
-    user: possumfit
-
+# Backend API only. The frontend is hosted on Vercel (root directory: frontend)
+# and the PostgreSQL database on Neon. See docs/DEPLOY_CLOUD.md.
 services:
   - type: web
     name: possumfit-app
     runtime: node
     plan: free
-    buildCommand: cd frontend && npm install --include=dev && npm run build && cd ../backend && npm install --include=dev && npm run build
-    startCommand: cd backend && npm start
+    rootDir: backend
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
       - key: PORT
         value: 4000
+      # Neon connection string, ending in ?sslmode=require. Set it in the Render dashboard.
       - key: DATABASE_URL
-        fromDatabase:
-          name: possumfit-db
-          property: connectionString
+        sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: ENCRYPTION_SECRET
         generateValue: true
+      # The Vercel URL, e.g. https://possumfit-xxx.vercel.app (comma-separate several).
       - key: CORS_ORIGIN
-        value: '*'
+        sync: false
       - key: GEMINI_DEFAULT_MODEL
         value: gemini-3.5-flash-lite
