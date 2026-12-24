@@ -20,6 +20,10 @@ export async function runSeeds(): Promise<void> {
     console.log(`Applied seed: ${file}`);
   }
 
+  // The demo account's password is in this file, so it is created only when asked for
+  // (SEED_DEMO_USER=true, as in .env.example and docker-compose.yml), never on a live site.
+  if (process.env.SEED_DEMO_USER !== 'true') return;
+
   // Create demo test user if not exists
   const demoEmail = 'demo@possumfit.app';
   const existing = await db.query('SELECT id FROM users WHERE email = $1', [demoEmail]);

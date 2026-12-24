@@ -35,6 +35,7 @@ services:
       CORS_ORIGIN: http://localhost:5173,http://localhost:8080
       GEMINI_DEFAULT_MODEL: gemini-3.5-flash-lite
       GEMINI_SYSTEM_API_KEY: ${GEMINI_SYSTEM_API_KEY:-}
+      SEED_DEMO_USER: 'true'
     ports:
       - '4000:4000'
 
