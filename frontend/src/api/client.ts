@@ -1,4 +1,5 @@
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+// Trailing slashes are dropped so a VITE_API_URL ending in "/" does not produce "//auth/login".
+const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
 
 export function getToken(): string | null {
   return localStorage.getItem('possumfit_token');
