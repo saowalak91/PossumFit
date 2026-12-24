@@ -19,6 +19,9 @@ import exerciseRoutes from './routes/exercise.routes';
 
 export function createApp() {
   const app = express();
+  // Render and Vercel sit behind one proxy hop; trust it so rate limits key on the
+  // client's IP from X-Forwarded-For instead of the proxy's.
+  app.set('trust proxy', 1);
 
   app.use(helmet({ contentSecurityPolicy: false }));
   // Auth uses a Bearer token header (no cookies), so credentialed CORS is not needed.
